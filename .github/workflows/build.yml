@@ -48,10 +48,16 @@ jobs:
         with:
           name: KeyLightSwitch-win-x64
           path: publish
-      - name: Create release
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           (cd publish && zip ../KeyLightSwitch-win-x64.zip *)
-          gh release create "$GITHUB_REF_NAME" KeyLightSwitch-win-x64.zip \
-            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+          export GH_REPO="$GITHUB_REPOSITORY"
+          # The release already exists if it was made on the GitHub website
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" KeyLightSwitch-win-x64.zip --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" KeyLightSwitch-win-x64.zip \
+              --title "$GITHUB_REF_NAME" --generate-notes
+          fi

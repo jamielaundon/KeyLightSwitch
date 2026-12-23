@@ -68,12 +68,15 @@ This puts the app and its settings file in the `publish` folder. Built this way,
 
 ## Releasing
 
-GitHub Actions builds and tests every push. To publish a release, push a version tag:
+GitHub Actions builds and tests every push. To publish a release from the GitHub website:
 
-    git tag v2.0.0
-    git push origin v2.0.0
+ 1. Open [Draft a new release](https://github.com/jamielaundon/KeyLightSwitch/releases/new)
+ 2. Under the tag menu, type a new version such as `v2.0.0` and choose to create it on publish
+ 3. Click **Publish release**
 
-The tag sets the app's version number, and the zip is added to the Releases page.
+The zip is added to the release a few minutes later, once the build and tests pass. The tag must start with `v`, and it sets the app's version number.
+
+Pushing a version tag with git does the same thing, and creates the release for you.
 
 ## How it works
 
