@@ -25,18 +25,5 @@ namespace KeyLightSwitch
             int smallestMove = Math.Clamp(lightValue - Math.Sign(kelvinStep), LightMin, LightMax);
             return kelvinStep > 0 ? Math.Min(target, smallestMove) : Math.Max(target, smallestMove);
         }
-
-        // Settings files from before version 3 hold the light's own units. The two ranges
-        // don't overlap, so old values can still be recognised.
-        public static int FromSettings(int value, string source)
-        {
-            if (value >= LightMin && value <= LightMax)
-            {
-                return FromLight(value);
-            }
-            return value >= Min && value <= Max
-                ? value
-                : throw new FormatException($"The temperature in {source} must be from {Min} to {Max}, in Kelvin");
-        }
     }
 }
