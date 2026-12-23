@@ -5,20 +5,15 @@ Elgato Key Light Airs are great, but hard to control if you have multiple VLANs 
 
 Each time you run it, it checks the light's current state and toggles it: off if it's on, or on at your preferred brightness and temperature if it's off. If the device reports more than one light, they switch together, and if any is on they all turn off.
 
-## Requirements
+## Download
 
- - [.NET 10 SDK](https://dotnet.microsoft.com/download) to build
- - .NET 10 runtime to run (included in the SDK)
+Get the latest `KeyLightSwitch-win-x64.zip` from the [Releases page](https://github.com/jamielaundon/KeyLightSwitch/releases) and unzip it. It holds a single `KeyLightSwitch.exe`, which doesn't need .NET installed, and its settings file. Keep the two together.
 
-## Build
-
-    dotnet publish src -c Release -o publish
-
-This puts the app and its settings file in the `publish` folder. Keep the files together if you move them.
+The app isn't signed, so Windows may warn you the first time you run it.
 
 ## Settings
 
-Edit `KeyLightSwitch.dll.config`, next to the app, before you first run it:
+Edit `KeyLightSwitch.dll.config`, next to the app, before you first run it. You can also override any of these on the command line.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -28,7 +23,7 @@ Edit `KeyLightSwitch.dll.config`, next to the app, before you first run it:
 
 Temperature is in mireds, not Kelvin: divide 1,000,000 by the Kelvin value. The light's range is about 143 (7000K, cool) to 344 (2900K, warm), and the default of 250 is 4000K.
 
-Building again can overwrite this file, so keep a copy of your settings, or set them in `src/App.config` before you build.
+Unzipping a new version or building again can overwrite this file, so keep a copy of your settings.
 
 ### Upgrading from the .NET Framework version
 
@@ -36,9 +31,49 @@ The settings file used to be called `KeyLightSwitch.exe.config`. Copy your value
 
 ## Run
 
-Run `KeyLightSwitch.exe` from the `publish` folder (`KeyLightSwitch` on macOS and Linux), or from a shortcut or script. There are no command-line options.
+Run `KeyLightSwitch.exe` on its own to toggle the light, or add options, for example in a shortcut, script or Stream Deck button:
 
-The exit code is 0 if it worked and 1 if it didn't, with the reason written to the error output. It gives up if the light doesn't answer a request within 5 seconds.
+    KeyLightSwitch on
+    KeyLightSwitch off
+    KeyLightSwitch on --brightness 60 --temperature 200
+    KeyLightSwitch toggle --ip 192.168.1.51
+
+| Option | Meaning |
+|---|---|
+| `on` | Turn on at the chosen brightness and temperature. If it's already on, this updates them. |
+| `off` | Turn off |
+| `toggle` | Turn off if on, or on if off. This is the default. |
+| `--ip <address>` | Address of the light |
+| `--brightness <n>` | Brightness when turned on, 0 to 100 |
+| `--temperature <n>` | Colour temperature when turned on, 143 to 344 |
+| `--help` | Show the options |
+
+Options you leave out come from the settings file. They only apply to that run and aren't saved.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | It worked |
+| 1 | It couldn't control the light |
+| 2 | The command line was wrong |
+
+The reason for any failure is written to the error output. The app gives up if the light doesn't answer a request within 5 seconds.
+
+## Build it yourself
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+
+    dotnet publish src -c Release -o publish
+
+This puts the app and its settings file in the `publish` folder. Built this way, it needs the .NET 10 runtime to run.
+
+## Releasing
+
+GitHub Actions builds and tests every push. To publish a release, push a version tag:
+
+    git tag v2.0.0
+    git push origin v2.0.0
+
+The tag sets the app's version number, and the zip is added to the Releases page.
 
 ## How it works
 

@@ -6,7 +6,8 @@
 // Controls Elgato Key Light Air API at http://ip.of.light:9123/elgato/lights 
 // JSON looks like: {"numberOfLights":1,"lights":[{"on":1,"brightness":5,"temperature":251}]}
 // Reads preferred brightness/temperature settings from settings file
-// Running app GETs the current state, and toggles to preferred brightness and temp, or off. 
+// Running app GETs the current state, and toggles to preferred brightness and temp, or off.
+// Command-line options can override the settings, see Options.cs
 
 using System;
 using System.Linq;
@@ -56,7 +57,7 @@ namespace KeyLightSwitch
                 || uri.Host.Length == 0)
             {
                 throw new FormatException(
-                    $"The \"ip\" setting \"{setting}\" is not a valid address. Use something like 192.168.1.50 or http://192.168.1.50:{DefaultPort}/");
+                    $"\"{setting}\" is not a valid address for the light. Use something like 192.168.1.50 or http://192.168.1.50:{DefaultPort}/");
             }
 
             if (isBare && uri.IsDefaultPort && !address.EndsWith(":80"))
@@ -66,15 +67,29 @@ namespace KeyLightSwitch
             return uri;
         }
 
-        // Returns 0 on success, 1 on any failure
+        // Returns 0 on success, 1 on any failure, 2 if the command line is wrong
         static async Task<int> Main(string[] args)
         {
             Console.WriteLine("Key Light Switch");
 
             try
             {
-                await RunAsync();
+                Options options = Options.Parse(args);
+                if (options.Help)
+                {
+                    Console.WriteLine(Options.Usage);
+                    return 0;
+                }
+
+                await RunAsync(options);
                 return 0;
+            }
+            catch (UsageException e)
+            {
+                Console.Error.WriteLine(e.Message);
+                Console.Error.WriteLine();
+                Console.Error.WriteLine(Options.Usage);
+                return 2;
             }
             catch (HttpRequestException e) when (e.StatusCode != null)
             {
@@ -99,9 +114,9 @@ namespace KeyLightSwitch
             return 1;
         }
 
-        static async Task RunAsync()
+        static async Task RunAsync(Options options)
         {
-            client.BaseAddress = ParseAddress(Properties.Settings.Default.ip);
+            client.BaseAddress = ParseAddress(options.Ip ?? Properties.Settings.Default.ip);
             client.DefaultRequestHeaders.Accept.Add(
                 new MediaTypeWithQualityHeaderValue("application/json"));
 
@@ -115,8 +130,11 @@ namespace KeyLightSwitch
                 throw new InvalidOperationException($"The device at {client.BaseAddress} did not report any lights");
             }
 
-            // Turn everything off if any light is on, otherwise turn everything on
-            if (keylight.lights.Any(light => light.on == 1))
+            // Toggle turns everything off if any light is on, otherwise turns everything on
+            bool turnOff = options.Action == LightAction.Off
+                || (options.Action == LightAction.Toggle && keylight.lights.Any(light => light.on == 1));
+
+            if (turnOff)
             {
                 Console.WriteLine("Turning off...");
                 foreach (Light light in keylight.lights)
@@ -130,8 +148,8 @@ namespace KeyLightSwitch
                 foreach (Light light in keylight.lights)
                 {
                     light.on = 1;
-                    light.brightness = Properties.Settings.Default.brightness;
-                    light.temperature = Properties.Settings.Default.temperature;
+                    light.brightness = options.Brightness ?? Properties.Settings.Default.brightness;
+                    light.temperature = options.Temperature ?? Properties.Settings.Default.temperature;
                 }
             }
 
