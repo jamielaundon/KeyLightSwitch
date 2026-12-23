@@ -1,0 +1,100 @@
+"""Runs the built app against a mock Key Light.
+
+Usage: python smoke_test.py path/to/KeyLightSwitch[.exe]
+"""
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+lights = []
+puts = []
+
+
+class MockLight(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def reply(self, body):
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        self.reply(json.dumps({"numberOfLights": len(lights), "lights": lights}).encode())
+
+    def do_PUT(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        puts.append(json.loads(body)["lights"])
+        self.reply(body)
+
+
+server = ThreadingHTTPServer(("127.0.0.1", 0), MockLight)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+address = f"127.0.0.1:{server.server_port}"
+
+# Work on a copy whose settings file points at the mock light. The values differ
+# from the built-in defaults, so this also proves the settings file is read.
+source = Path(sys.argv[1]).resolve()
+folder = Path(tempfile.mkdtemp())
+shutil.copytree(source.parent, folder / "app")
+app = folder / "app" / source.name
+config = app.parent / "KeyLightSwitch.dll.config"
+text = config.read_text(encoding="utf-8-sig")
+for name, value in {"ip": address, "brightness": "33", "temperature": "222"}.items():
+    text, count = re.subn(rf'(name="{name}".*?<value>).*?(</value>)', rf"\g<1>{value}\g<2>", text, flags=re.S)
+    assert count == 1, f"setting {name} not found"
+config.write_text(text, encoding="utf-8")
+
+failures = 0
+
+
+def light(on, brightness=40, temperature=200):
+    return {"on": on, "brightness": brightness, "temperature": temperature}
+
+
+def check(args, start, code, expected):
+    """expected is the lights that should be sent, or None if nothing should be"""
+    global failures
+    lights[:] = start
+    puts.clear()
+    result = subprocess.run([str(app), *args.split()], capture_output=True, text=True, timeout=30)
+    ok = result.returncode == code and puts == ([] if expected is None else [expected])
+    failures += not ok
+    print("ok  " if ok else "FAIL", repr(args), "exit", result.returncode)
+    if not ok:
+        print("  sent:", puts, "\n  output:", result.stdout, result.stderr)
+
+
+ON, OFF = [light(1)], [light(0)]
+PREFERRED = [light(1, 33, 222)]
+
+check("", ON, 0, OFF)
+check("", OFF, 0, PREFERRED)
+check("toggle", ON, 0, OFF)
+check("on", OFF, 0, PREFERRED)
+check("on", ON, 0, PREFERRED)
+check("off", ON, 0, OFF)
+check("OFF", OFF, 0, OFF)
+check("", [light(0), light(1)], 0, OFF * 2)
+check("on", [light(0), light(1)], 0, PREFERRED * 2)
+check("on --brightness 60 --temperature=300", OFF, 0, [light(1, 60, 300)])
+check("--brightness 0", OFF, 0, [light(1, 0, 222)])
+check(f"on --ip http://{address}/", OFF, 0, PREFERRED)
+check("on --ip 127.0.0.1:9", OFF, 1, None)
+check("on", [], 1, None)
+check("--help", OFF, 0, None)
+for bad in ("on off", "dim", "--colour 5", "--brightness", "--brightness --ip x", "--brightness 101",
+            "--brightness -1", "--brightness abc", "--temperature 142", "--temperature 345", "--ip="):
+    check(bad, OFF, 2, None)
+
+shutil.rmtree(folder, ignore_errors=True)
+print(f"{failures} failed")
+sys.exit(1 if failures else 0)
