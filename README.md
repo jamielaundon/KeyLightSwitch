@@ -41,6 +41,8 @@ Run `KeyLightSwitch.exe` on its own to toggle the light, or add options, for exa
     KeyLightSwitch --temperature +10
     KeyLightSwitch on --temperature 4000K
     KeyLightSwitch status
+    KeyLightSwitch save --preset call
+    KeyLightSwitch on --preset call
     KeyLightSwitch toggle --ip 192.168.1.51
 
 On Windows 11 24H2 or later, no window opens when you run it from a shortcut. On older versions of Windows, a console window appears briefly.
@@ -51,6 +53,8 @@ On Windows 11 24H2 or later, no window opens when you run it from a shortcut. On
 | `off` | Turn off |
 | `toggle` | Turn off if on, or on if off. This is the default. |
 | `status` | Show whether the light is on, with its brightness and temperature, without changing anything. From a shortcut, this appears in a pop-up. |
+| `save` | Save the light's current brightness and temperature as your defaults, or as a preset if used with `--preset`. The light must be on. |
+| `--preset <name>` | Use a saved preset |
 | `--ip <address>` | Address of the light |
 | `--brightness <n>` | Brightness when turned on, 0 to 100 |
 | `--brightness +<n>` or `-<n>` | Make the light brighter or dimmer than it is now, between 3 and 100. If it's off, it stays off. Can't be used with `on`, `off` or `toggle`. |
@@ -58,7 +62,23 @@ On Windows 11 24H2 or later, no window opens when you run it from a shortcut. On
 | `--temperature +<n>` or `-<n>` | Make the light warmer (`+`) or cooler (`-`) than it is now. The same rules apply as for brightness steps, and steps are in the light's own units, not Kelvin. |
 | `--help` | Show the options |
 
-Options you leave out come from the settings file. They only apply to that run and aren't saved.
+Options you leave out come from the settings file. They only apply to that run, unless you use `save`.
+
+### Presets
+
+Presets are named looks. To make one, set the light how you like it, then run:
+
+    KeyLightSwitch save --preset call
+
+Use it with `KeyLightSwitch on --preset call`. Include `on` for buttons that switch between presets, as without it the light toggles off if it's already on. Any `--brightness` or `--temperature` you add takes priority over the preset.
+
+Names can use letters, numbers, `-` and `_`. Saving to the same name again replaces the preset. To change or delete one by hand, edit the `appSettings` section that appears in the settings file:
+
+    <appSettings>
+      <add key="preset.call" value="brightness=40; temperature=250" />
+    </appSettings>
+
+Saving needs permission to change the settings file, so keep the app out of protected folders such as `Program Files`.
 
 | Exit code | Meaning |
 |---|---|

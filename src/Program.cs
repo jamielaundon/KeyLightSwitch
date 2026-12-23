@@ -128,6 +128,29 @@ namespace KeyLightSwitch
             return $"{(light.on == 1 ? "On" : "Off")}, brightness {light.brightness}%, temperature {light.temperature}{kelvin}";
         }
 
+        // Saves the look of the first light that is on, as a preset or as the defaults
+        static void SaveLook(KeyLightAir keylight, string preset)
+        {
+            Light light = keylight.lights.FirstOrDefault(l => l.on == 1)
+                ?? throw new InvalidOperationException("The light is off. Turn it on and set it how you like it, then save.");
+
+            int brightness = Math.Clamp(light.brightness, 0, 100);
+            int temperature = Math.Clamp(light.temperature, Options.MinTemperature, Options.MaxTemperature);
+            if (preset != null)
+            {
+                SettingsFile.SavePreset(preset, brightness, temperature);
+            }
+            else
+            {
+                SettingsFile.SaveDefaults(brightness, temperature);
+            }
+
+            string message = $"Saved brightness {brightness}%, temperature {temperature} as "
+                + (preset != null ? $"the preset \"{preset}\"" : "your defaults");
+            Console.WriteLine(message);
+            Popup.ShowInfoIfNoTerminal(message);
+        }
+
         // Changes the brightness or temperature of lights that are on. Lights that are off stay off.
         static async Task AdjustAsync(KeyLightAir keylight, Options options, string url)
         {
@@ -162,6 +185,16 @@ namespace KeyLightSwitch
             client.DefaultRequestHeaders.Accept.Add(
                 new MediaTypeWithQualityHeaderValue("application/json"));
 
+            // Values on the command line come first, then the preset, then the defaults
+            int brightness = Properties.Settings.Default.brightness;
+            int temperature = Properties.Settings.Default.temperature;
+            if (options.Preset != null && options.Action != LightAction.Save)
+            {
+                (brightness, temperature) = SettingsFile.LoadPreset(options.Preset);
+            }
+            brightness = options.Brightness ?? brightness;
+            temperature = options.Temperature ?? temperature;
+
             var url = "elgato/lights";
 
             // Get the current light status
@@ -178,6 +211,12 @@ namespace KeyLightSwitch
                     (keylight.lights.Count > 1 ? $"Light {index + 1}: " : "") + DescribeLight(light)));
                 Console.WriteLine(status);
                 Popup.ShowInfoIfNoTerminal(status);
+                return;
+            }
+
+            if (options.Action == LightAction.Save)
+            {
+                SaveLook(keylight, options.Preset);
                 return;
             }
 
@@ -205,8 +244,8 @@ namespace KeyLightSwitch
                 foreach (Light light in keylight.lights)
                 {
                     light.on = 1;
-                    light.brightness = options.Brightness ?? Properties.Settings.Default.brightness;
-                    light.temperature = options.Temperature ?? Properties.Settings.Default.temperature;
+                    light.brightness = brightness;
+                    light.temperature = temperature;
                 }
             }
 
