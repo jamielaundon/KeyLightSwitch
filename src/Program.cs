@@ -119,21 +119,30 @@ namespace KeyLightSwitch
             }
         }
 
-        // Makes lights that are on brighter or dimmer. Lights that are off stay off.
-        static async Task StepBrightnessAsync(KeyLightAir keylight, int step, int? temperature, string url)
+        // Changes the brightness or temperature of lights that are on. Lights that are off stay off.
+        static async Task AdjustAsync(KeyLightAir keylight, Options options, string url)
         {
             var lightsOn = keylight.lights.Where(light => light.on == 1).ToList();
             if (lightsOn.Count == 0)
             {
-                Console.WriteLine("The light is off, so its brightness wasn't changed");
+                Console.WriteLine("The light is off, so nothing was changed");
                 return;
             }
 
             foreach (Light light in lightsOn)
             {
-                light.brightness = Math.Clamp(light.brightness + step, LowestStepBrightness, 100);
-                light.temperature = temperature ?? light.temperature;
-                Console.WriteLine($"Setting brightness to {light.brightness}...");
+                if (options.BrightnessStep is int brightnessStep)
+                {
+                    light.brightness = Math.Clamp(light.brightness + brightnessStep, LowestStepBrightness, 100);
+                }
+                if (options.TemperatureStep is int temperatureStep)
+                {
+                    light.temperature = Math.Clamp(
+                        light.temperature + temperatureStep, Options.MinTemperature, Options.MaxTemperature);
+                }
+                light.brightness = options.Brightness ?? light.brightness;
+                light.temperature = options.Temperature ?? light.temperature;
+                Console.WriteLine($"Setting brightness {light.brightness}, temperature {light.temperature}...");
             }
             await SetLightAsync(keylight, url);
         }
@@ -154,9 +163,9 @@ namespace KeyLightSwitch
                 throw new InvalidOperationException($"The device at {client.BaseAddress} did not report any lights");
             }
 
-            if (options.BrightnessStep is int step)
+            if (options.HasStep)
             {
-                await StepBrightnessAsync(keylight, step, options.Temperature, url);
+                await AdjustAsync(keylight, options, url);
                 return;
             }
 

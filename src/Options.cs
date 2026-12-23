@@ -12,6 +12,9 @@ namespace KeyLightSwitch
     // Command-line options. Anything left null comes from the settings file.
     class Options
     {
+        public const int MinTemperature = 143, MaxTemperature = 344;
+        const int MinKelvin = 2900, MaxKelvin = 7000;
+
         public const string Usage = @"Usage: KeyLightSwitch [on|off|toggle] [options]
 
   on                 Turn on at the chosen brightness and temperature
@@ -22,7 +25,10 @@ namespace KeyLightSwitch
   --brightness <n>   Brightness when turned on, 0 to 100
   --brightness +<n>  Make a light that is on brighter by this much, such as +10
   --brightness -<n>  Make a light that is on dimmer by this much, such as -10
-  --temperature <n>  Colour temperature when turned on, 143 (cool) to 344 (warm)
+  --temperature <n>  Colour temperature when turned on, 143 (cool) to 344 (warm),
+                     or in Kelvin from 7000K (cool) to 2900K (warm)
+  --temperature +<n> Make a light that is on warmer by this much, such as +10
+  --temperature -<n> Make a light that is on cooler by this much, such as -10
   --help             Show this help
 
 Options that are left out are read from the settings file.";
@@ -32,6 +38,8 @@ Options that are left out are read from the settings file.";
         public int? Brightness { get; private set; }
         public int? BrightnessStep { get; private set; }
         public int? Temperature { get; private set; }
+        public int? TemperatureStep { get; private set; }
+        public bool HasStep => BrightnessStep != null || TemperatureStep != null;
         public bool Help { get; private set; }
 
         public static Options Parse(string[] args)
@@ -79,12 +87,13 @@ Options that are left out are read from the settings file.";
                         break;
                     case "--brightness":
                         string brightness = NextValue();
-                        bool isStep = brightness.StartsWith('+') || brightness.StartsWith('-');
-                        options.Brightness = isStep ? null : ParseNumber(name, brightness, 0, 100);
-                        options.BrightnessStep = isStep ? ParseStep(name, brightness) : null;
+                        options.Brightness = IsStep(brightness) ? null : ParseNumber(name, brightness, 0, 100);
+                        options.BrightnessStep = IsStep(brightness) ? ParseStep(name, brightness) : null;
                         break;
                     case "--temperature":
-                        options.Temperature = ParseNumber(name, NextValue(), 143, 344);
+                        string temperature = NextValue();
+                        options.Temperature = IsStep(temperature) ? null : ParseTemperature(name, temperature);
+                        options.TemperatureStep = IsStep(temperature) ? ParseStep(name, temperature) : null;
                         break;
                     case "--help":
                     case "-h":
@@ -96,11 +105,31 @@ Options that are left out are read from the settings file.";
                 }
             }
 
-            if (options.BrightnessStep != null && actionGiven)
+            if (options.HasStep && actionGiven)
             {
-                throw new UsageException("A brightness step such as +10 can't be used with on, off or toggle");
+                throw new UsageException("A step such as +10 can't be used with on, off or toggle");
             }
             return options;
+        }
+
+        static bool IsStep(string value) => value.StartsWith('+') || value.StartsWith('-');
+
+        // Accepts the light's own units (mireds) or Kelvin, such as 250 or 4000K
+        static int ParseTemperature(string name, string value)
+        {
+            bool isKelvin = value.EndsWith("K", StringComparison.OrdinalIgnoreCase);
+            int min = isKelvin ? MinKelvin : MinTemperature;
+            int max = isKelvin ? MaxKelvin : MaxTemperature;
+
+            if (!int.TryParse(isKelvin ? value.Substring(0, value.Length - 1) : value, out int number)
+                || number < min || number > max)
+            {
+                throw new UsageException(
+                    $"{name} must be from {MinTemperature} to {MaxTemperature}, or from {MinKelvin}K to {MaxKelvin}K");
+            }
+            return isKelvin
+                ? Math.Clamp((int)Math.Round(1000000.0 / number), MinTemperature, MaxTemperature)
+                : number;
         }
 
         static int ParseStep(string name, string value)

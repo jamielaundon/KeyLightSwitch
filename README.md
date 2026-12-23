@@ -21,7 +21,7 @@ Edit `KeyLightSwitch.dll.config`, next to the app, before you first run it. You 
 | `brightness` | 25 | Brightness when turned on, as a percentage |
 | `temperature` | 250 | Colour temperature when turned on, in the light's own units (see below) |
 
-Temperature is in mireds, not Kelvin: divide 1,000,000 by the Kelvin value. The light's range is about 143 (7000K, cool) to 344 (2900K, warm), and the default of 250 is 4000K.
+In the settings file, temperature is in mireds, not Kelvin: divide 1,000,000 by the Kelvin value. The light's range is about 143 (7000K, cool) to 344 (2900K, warm), and the default of 250 is 4000K.
 
 Unzipping a new version or building again can overwrite this file, so keep a copy of your settings.
 
@@ -38,6 +38,8 @@ Run `KeyLightSwitch.exe` on its own to toggle the light, or add options, for exa
     KeyLightSwitch on --brightness 60 --temperature 200
     KeyLightSwitch --brightness +10
     KeyLightSwitch --brightness -10
+    KeyLightSwitch --temperature +10
+    KeyLightSwitch on --temperature 4000K
     KeyLightSwitch toggle --ip 192.168.1.51
 
 On Windows 11 24H2 or later, no window opens when you run it from a shortcut. On older versions of Windows, a console window appears briefly.
@@ -50,7 +52,8 @@ On Windows 11 24H2 or later, no window opens when you run it from a shortcut. On
 | `--ip <address>` | Address of the light |
 | `--brightness <n>` | Brightness when turned on, 0 to 100 |
 | `--brightness +<n>` or `-<n>` | Make the light brighter or dimmer than it is now, between 3 and 100. If it's off, it stays off. Can't be used with `on`, `off` or `toggle`. |
-| `--temperature <n>` | Colour temperature when turned on, 143 to 344 |
+| `--temperature <n>` | Colour temperature when turned on, 143 (cool) to 344 (warm), or in Kelvin from `7000K` to `2900K` |
+| `--temperature +<n>` or `-<n>` | Make the light warmer (`+`) or cooler (`-`) than it is now. The same rules apply as for brightness steps, and steps are in the light's own units, not Kelvin. |
 | `--help` | Show the options |
 
 Options you leave out come from the settings file. They only apply to that run and aren't saved.
