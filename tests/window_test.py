@@ -1,5 +1,5 @@
 """Checks that running the app from a shortcut opens no console window, and
-that errors appear in a pop-up. Needs Windows 11 24H2 / Server 2025 or later.
+that errors and status appear in a pop-up. Needs Windows 11 24H2 / Server 2025 or later.
 
 Usage: python window_test.py path\\to\\KeyLightSwitch.exe
 """
@@ -7,8 +7,10 @@ import ctypes
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from ctypes import wintypes
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 app = str(Path(sys.argv[1]).resolve())
@@ -29,14 +31,32 @@ WM_CLOSE, ERROR_INVALID_HANDLE = 0x10, 6
 BAD_ARGS = "on --ip 127.0.0.1:9"  # nothing listens here, so the app must fail
 
 
-def check(name, launch):
+class MockLight(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        body = b'{"numberOfLights":1,"lights":[{"on":1,"brightness":40,"temperature":200}]}'
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+server = HTTPServer(("127.0.0.1", 0), MockLight)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+STATUS_ARGS = f"status --ip 127.0.0.1:{server.server_port}"
+
+
+def check(name, launch, expected_code):
     launch()
     window = None
     deadline = time.time() + 20
     while not window and time.time() < deadline:
         window = user32.FindWindowW("#32770", "Key Light Switch")
         time.sleep(0.1)
-    assert window, f"{name}: no error pop-up appeared"
+    assert window, f"{name}: no pop-up appeared"
 
     pid = wintypes.DWORD()
     user32.GetWindowThreadProcessId(window, ctypes.byref(pid))
@@ -58,7 +78,7 @@ def check(name, launch):
 
     assert not attached and error == ERROR_INVALID_HANDLE, f"{name}: a console window opened (error {error})"
     assert exited, f"{name}: no console window, but it did not exit"
-    assert code.value == 1, f"{name}: exit code {code.value}"
+    assert code.value == expected_code, f"{name}: exit code {code.value}"
     print("ok  ", name, flush=True)
 
 
@@ -81,13 +101,14 @@ for std_handle in (-10, -11, -12):
     kernel32.SetStdHandle(std_handle & 0xFFFFFFFF, None)
 
 failures = 0
-for name, launch in {
-    "run directly": lambda: subprocess.Popen(f'"{app}" {BAD_ARGS}'),
-    "run by the Windows shell": lambda: open_with_shell(app, BAD_ARGS),
-    "run from a shortcut": lambda: open_with_shell(lnk),
+for name, (launch, expected_code) in {
+    "run directly": (lambda: subprocess.Popen(f'"{app}" {BAD_ARGS}'), 1),
+    "run by the Windows shell": (lambda: open_with_shell(app, BAD_ARGS), 1),
+    "run from a shortcut": (lambda: open_with_shell(lnk), 1),
+    "status by the Windows shell": (lambda: open_with_shell(app, STATUS_ARGS), 0),
 }.items():
     try:
-        check(name, launch)
+        check(name, launch, expected_code)
     except AssertionError as error:
         failures += 1
         print("FAIL", error, flush=True)
