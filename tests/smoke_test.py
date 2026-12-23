@@ -114,11 +114,46 @@ check(f"on --ip http://{address}/", OFF, 0, PREFERRED)
 check("on --ip 127.0.0.1:9", OFF, 1, None)
 check("on", [], 1, None)
 check("--help", OFF, 0, None)
-for bad in ("status on", "status --brightness 5", "status --temperature +10", "on off", "dim", "--colour 5", "--brightness", "--brightness --ip x", "--brightness 101",
+for bad in ("save on", "save --brightness 5", "status --preset call", "on --preset", "on --preset a/b",
+            "on --preset missing", "--preset call --brightness +10", "status on", "status --brightness 5", "status --temperature +10", "on off", "dim", "--colour 5", "--brightness", "--brightness --ip x", "--brightness 101",
             "--brightness abc", "--brightness +0", "--brightness +101", "--brightness -101", "--brightness +",
             "on --brightness +10", "--brightness -10 off", "--temperature 142", "--temperature 345", "--temperature 2899K", "--temperature 7001K",
             "--temperature K", "--temperature +0", "--temperature +200K", "on --temperature +10", "--ip="):
     check(bad, OFF, 2, None)
+
+# Saving. These change the settings file, so they come last and build on each other.
+before = config.read_text(encoding="utf-8-sig")
+check("save", OFF, 1, None)
+check("save --preset call", OFF, 1, None)
+assert config.read_text(encoding="utf-8-sig") == before, "a failed save changed the settings file"
+check("save --preset call", [light(1, 60, 300)], 0, None, 'the preset "call"')
+check("save --preset video", [light(0, 1, 150), light(1, 80, 180)], 0, None)
+check("on", OFF, 0, PREFERRED)
+check("on --preset call", OFF, 0, [light(1, 60, 300)])
+check("on --preset CALL", ON, 0, [light(1, 60, 300)])
+check("--preset video", OFF, 0, [light(1, 80, 180)])
+check("--preset video", ON, 0, OFF)
+check("on --preset call --brightness 5", OFF, 0, [light(1, 5, 300)])
+check("save --preset Call", [light(1, 61, 301)], 0, None)
+check("on --preset call", OFF, 0, [light(1, 61, 301)])
+check("save", [light(1, 44, 244)], 0, None, "your defaults")
+check("on", OFF, 0, [light(1, 44, 244)])
+check("on --preset video", OFF, 0, [light(1, 80, 180)])
+text = config.read_text(encoding="utf-8-sig")
+assert text.lower().count("preset.call") == 1, "saving a preset again should replace it"
+assert not list(app.parent.glob("*.new")), "temporary file left behind"
+
+config.write_text(text.replace("brightness=80; temperature=180", "brightness=80; temperature=4000K"), encoding="utf-8")
+check("on --preset video", OFF, 0, [light(1, 80, 250)])
+config.write_text(text.replace("brightness=80; temperature=180", "brightness=800; temperature=180"), encoding="utf-8")
+check("on --preset video", OFF, 1, None)
+check("on", OFF, 0, [light(1, 44, 244)])
+if sys.platform == "win32":
+    config.chmod(0o444)
+    check("save", ON, 1, None)
+    config.chmod(0o666)
+config.unlink()
+check(f"save --ip {address}", ON, 1, None)
 
 shutil.rmtree(folder, ignore_errors=True)
 print(f"{failures} failed")

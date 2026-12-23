@@ -1,8 +1,9 @@
 using System;
+using System.Linq;
 
 namespace KeyLightSwitch
 {
-    enum LightAction { Toggle, On, Off, Status }
+    enum LightAction { Toggle, On, Off, Status, Save }
 
     class UsageException : Exception
     {
@@ -15,14 +16,17 @@ namespace KeyLightSwitch
         public const int MinTemperature = 143, MaxTemperature = 344;
         const int MinKelvin = 2900, MaxKelvin = 7000;
 
-        public const string Usage = @"Usage: KeyLightSwitch [on|off|toggle|status] [options]
+        public const string Usage = @"Usage: KeyLightSwitch [on|off|toggle|status|save] [options]
 
   on                 Turn on at the chosen brightness and temperature
   off                Turn off
   toggle             Turn off if on, or on if off (default)
   status             Show the light's current state without changing it
+  save               Save the light's current brightness and temperature as your
+                     defaults, or as a preset if used with --preset
 
   --ip <address>     Address of the light, such as 192.168.1.50
+  --preset <name>    Use a saved preset, such as: on --preset call
   --brightness <n>   Brightness when turned on, 0 to 100
   --brightness +<n>  Make a light that is on brighter by this much, such as +10
   --brightness -<n>  Make a light that is on dimmer by this much, such as -10
@@ -36,6 +40,7 @@ Options that are left out are read from the settings file.";
 
         public LightAction Action { get; private set; } = LightAction.Toggle;
         public string Ip { get; private set; }
+        public string Preset { get; private set; }
         public int? Brightness { get; private set; }
         public int? BrightnessStep { get; private set; }
         public int? Temperature { get; private set; }
@@ -77,15 +82,23 @@ Options that are left out are read from the settings file.";
                     case "off":
                     case "toggle":
                     case "status":
+                    case "save":
                         if (actionGiven)
                         {
-                            throw new UsageException("Choose only one of on, off, toggle or status");
+                            throw new UsageException("Choose only one of on, off, toggle, status or save");
                         }
                         options.Action = Enum.Parse<LightAction>(name, ignoreCase: true);
                         actionGiven = true;
                         break;
                     case "--ip":
                         options.Ip = NextValue();
+                        break;
+                    case "--preset":
+                        options.Preset = NextValue();
+                        if (!options.Preset.All(c => char.IsAsciiLetterOrDigit(c) || c == '-' || c == '_'))
+                        {
+                            throw new UsageException("Preset names can only use letters, numbers, - and _");
+                        }
                         break;
                     case "--brightness":
                         string brightness = NextValue();
@@ -107,10 +120,18 @@ Options that are left out are read from the settings file.";
                 }
             }
 
-            if (options.Action == LightAction.Status
-                && (options.HasStep || options.Brightness != null || options.Temperature != null))
+            bool isReadOnly = options.Action == LightAction.Status || options.Action == LightAction.Save;
+            if (isReadOnly && (options.HasStep || options.Brightness != null || options.Temperature != null))
             {
-                throw new UsageException("status only shows the light's state, so it can't be used with --brightness or --temperature");
+                throw new UsageException("status and save don't change the light, so they can't be used with --brightness or --temperature");
+            }
+            if (options.Action == LightAction.Status && options.Preset != null)
+            {
+                throw new UsageException("status can't be used with --preset");
+            }
+            if (options.HasStep && options.Preset != null)
+            {
+                throw new UsageException("A step such as +10 can't be used with --preset");
             }
             if (options.HasStep && actionGiven)
             {
@@ -122,7 +143,7 @@ Options that are left out are read from the settings file.";
         static bool IsStep(string value) => value.StartsWith('+') || value.StartsWith('-');
 
         // Accepts the light's own units (mireds) or Kelvin, such as 250 or 4000K
-        static int ParseTemperature(string name, string value)
+        public static int ParseTemperature(string name, string value)
         {
             bool isKelvin = value.EndsWith("K", StringComparison.OrdinalIgnoreCase);
             int min = isKelvin ? MinKelvin : MinTemperature;
@@ -148,7 +169,7 @@ Options that are left out are read from the settings file.";
             return step;
         }
 
-        static int ParseNumber(string name, string value, int min, int max)
+        public static int ParseNumber(string name, string value, int min, int max)
         {
             if (!int.TryParse(value, out int number) || number < min || number > max)
             {
