@@ -4,7 +4,7 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <!-- Release builds take the version from the git tag instead -->
-    <Version>2.2.0</Version>
+    <Version>3.0.0</Version>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyTitle>Key Light Switch</AssemblyTitle>
