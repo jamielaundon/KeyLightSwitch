@@ -24,6 +24,7 @@ namespace KeyLightSwitch
     class Program
     {
         const int DefaultPort = 9123;
+        const int LowestStepBrightness = 3; // so that dimming never looks like switching off
         static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(5);
 
         static readonly HttpClient client = new HttpClient { Timeout = RequestTimeout };
@@ -118,6 +119,25 @@ namespace KeyLightSwitch
             }
         }
 
+        // Makes lights that are on brighter or dimmer. Lights that are off stay off.
+        static async Task StepBrightnessAsync(KeyLightAir keylight, int step, int? temperature, string url)
+        {
+            var lightsOn = keylight.lights.Where(light => light.on == 1).ToList();
+            if (lightsOn.Count == 0)
+            {
+                Console.WriteLine("The light is off, so its brightness wasn't changed");
+                return;
+            }
+
+            foreach (Light light in lightsOn)
+            {
+                light.brightness = Math.Clamp(light.brightness + step, LowestStepBrightness, 100);
+                light.temperature = temperature ?? light.temperature;
+                Console.WriteLine($"Setting brightness to {light.brightness}...");
+            }
+            await SetLightAsync(keylight, url);
+        }
+
         static async Task RunAsync(Options options)
         {
             client.BaseAddress = ParseAddress(options.Ip ?? Properties.Settings.Default.ip);
@@ -132,6 +152,12 @@ namespace KeyLightSwitch
             if (keylight?.lights == null || keylight.lights.Count == 0)
             {
                 throw new InvalidOperationException($"The device at {client.BaseAddress} did not report any lights");
+            }
+
+            if (options.BrightnessStep is int step)
+            {
+                await StepBrightnessAsync(keylight, step, options.Temperature, url);
+                return;
             }
 
             // Toggle turns everything off if any light is on, otherwise turns everything on

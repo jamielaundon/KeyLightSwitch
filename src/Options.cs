@@ -20,6 +20,8 @@ namespace KeyLightSwitch
 
   --ip <address>     Address of the light, such as 192.168.1.50
   --brightness <n>   Brightness when turned on, 0 to 100
+  --brightness +<n>  Make a light that is on brighter by this much, such as +10
+  --brightness -<n>  Make a light that is on dimmer by this much, such as -10
   --temperature <n>  Colour temperature when turned on, 143 (cool) to 344 (warm)
   --help             Show this help
 
@@ -28,6 +30,7 @@ Options that are left out are read from the settings file.";
         public LightAction Action { get; private set; } = LightAction.Toggle;
         public string Ip { get; private set; }
         public int? Brightness { get; private set; }
+        public int? BrightnessStep { get; private set; }
         public int? Temperature { get; private set; }
         public bool Help { get; private set; }
 
@@ -75,7 +78,10 @@ Options that are left out are read from the settings file.";
                         options.Ip = NextValue();
                         break;
                     case "--brightness":
-                        options.Brightness = ParseNumber(name, NextValue(), 0, 100);
+                        string brightness = NextValue();
+                        bool isStep = brightness.StartsWith('+') || brightness.StartsWith('-');
+                        options.Brightness = isStep ? null : ParseNumber(name, brightness, 0, 100);
+                        options.BrightnessStep = isStep ? ParseStep(name, brightness) : null;
                         break;
                     case "--temperature":
                         options.Temperature = ParseNumber(name, NextValue(), 143, 344);
@@ -89,7 +95,21 @@ Options that are left out are read from the settings file.";
                         throw new UsageException($"Unknown option \"{args[i]}\"");
                 }
             }
+
+            if (options.BrightnessStep != null && actionGiven)
+            {
+                throw new UsageException("A brightness step such as +10 can't be used with on, off or toggle");
+            }
             return options;
+        }
+
+        static int ParseStep(string name, string value)
+        {
+            if (!int.TryParse(value, out int step) || step == 0 || step < -100 || step > 100)
+            {
+                throw new UsageException($"{name} steps must be from +1 to +100 or -1 to -100");
+            }
+            return step;
         }
 
         static int ParseNumber(string name, string value, int min, int max)

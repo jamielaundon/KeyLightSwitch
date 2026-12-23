@@ -87,12 +87,21 @@ check("", [light(0), light(1)], 0, OFF * 2)
 check("on", [light(0), light(1)], 0, PREFERRED * 2)
 check("on --brightness 60 --temperature=300", OFF, 0, [light(1, 60, 300)])
 check("--brightness 0", OFF, 0, [light(1, 0, 222)])
+check("--brightness +10", ON, 0, [light(1, 50)])
+check("--brightness -10", ON, 0, [light(1, 30)])
+check("--brightness=+10", ON, 0, [light(1, 50)])
+check("--brightness +10 --temperature 300", ON, 0, [light(1, 50, 300)])
+check("--brightness +90", ON, 0, [light(1, 100)])
+check("--brightness -90", ON, 0, [light(1, 3)])
+check("--brightness +10", OFF, 0, None)
+check("--brightness +10", [light(0, 20), light(1, 60)], 0, [light(0, 20), light(1, 70)])
 check(f"on --ip http://{address}/", OFF, 0, PREFERRED)
 check("on --ip 127.0.0.1:9", OFF, 1, None)
 check("on", [], 1, None)
 check("--help", OFF, 0, None)
 for bad in ("on off", "dim", "--colour 5", "--brightness", "--brightness --ip x", "--brightness 101",
-            "--brightness -1", "--brightness abc", "--temperature 142", "--temperature 345", "--ip="):
+            "--brightness abc", "--brightness +0", "--brightness +101", "--brightness -101", "--brightness +",
+            "on --brightness +10", "--brightness -10 off", "--temperature 142", "--temperature 345", "--ip="):
     check(bad, OFF, 2, None)
 
 shutil.rmtree(folder, ignore_errors=True)
