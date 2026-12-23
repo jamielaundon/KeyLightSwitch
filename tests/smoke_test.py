@@ -48,7 +48,7 @@ shutil.copytree(source.parent, folder / "app")
 app = folder / "app" / source.name
 config = app.parent / "KeyLightSwitch.dll.config"
 text = config.read_text(encoding="utf-8-sig")
-for name, value in {"ip": address, "brightness": "33", "temperature": "222"}.items():
+for name, value in {"ip": address, "brightness": "33", "temperature": "4500"}.items():
     text, count = re.subn(rf'(name="{name}".*?<value>).*?(</value>)', rf"\g<1>{value}\g<2>", text, flags=re.S)
     assert count == 1, f"setting {name} not found"
 config.write_text(text, encoding="utf-8")
@@ -86,27 +86,45 @@ check("off", ON, 0, OFF)
 check("OFF", OFF, 0, OFF)
 check("", [light(0), light(1)], 0, OFF * 2)
 check("on", [light(0), light(1)], 0, PREFERRED * 2)
-check("on --brightness 60 --temperature=300", OFF, 0, [light(1, 60, 300)])
-check("--brightness 0", OFF, 0, [light(1, 0, 222)])
+check("on --brightness 60 --temperature=3300", OFF, 0, [light(1, 60, 303)])
+check("on --temperature 4000K", OFF, 0, [light(1, 33, 250)])
+check("on --temperature 7000", OFF, 0, [light(1, 33, 143)])
+check("on --temperature 2900k", OFF, 0, [light(1, 33, 344)])
+check("toggle --brightness 60", ON, 0, OFF)
+
+# Without an action, these change the light instead of toggling it
+check("--brightness 60", ON, 0, [light(1, 60)])
+check("--brightness 60", OFF, 0, [light(1, 60, 222)])
+check("--brightness 1", ON, 0, [light(1, 1)])
+check("--brightness 0", ON, 0, OFF)
+check("--temperature 4000", ON, 0, [light(1, 40, 250)])
+check("--temperature 4000", OFF, 0, [light(1, 33, 250)])
+check("--brightness 60", [light(0, 20), light(1)], 0, [light(0, 20), light(1, 60)])
+
+# Brightness steps. The light turns off at 0, and stepping up turns it back on.
 check("--brightness +10", ON, 0, [light(1, 50)])
 check("--brightness -10", ON, 0, [light(1, 30)])
 check("--brightness=+10", ON, 0, [light(1, 50)])
-check("--brightness +10 --temperature 300", ON, 0, [light(1, 50, 300)])
 check("--brightness +90", ON, 0, [light(1, 100)])
-check("--brightness -90", ON, 0, [light(1, 3)])
-check("--brightness +10", OFF, 0, None)
+check("--brightness -10", [light(1, 11)], 0, [light(1, 1)])
+check("--brightness -10", [light(1, 10)], 0, [light(0, 10)])
+check("--brightness -10", [light(1, 3)], 0, [light(0, 3)])
+check("--brightness -10", OFF, 0, None)
+check("--brightness +10", OFF, 0, [light(1, 10)])
 check("--brightness +10", [light(0, 20), light(1, 60)], 0, [light(0, 20), light(1, 70)])
-check("--temperature +10", ON, 0, [light(1, 40, 210)])
-check("--temperature -10", ON, 0, [light(1, 40, 190)])
-check("--temperature +100", [light(1, 40, 300)], 0, [light(1, 40, 344)])
-check("--temperature -100", ON, 0, [light(1, 40, 143)])
-check("--temperature +10", OFF, 0, None)
-check("--brightness +10 --temperature -10", ON, 0, [light(1, 50, 190)])
-check("--brightness 70 --temperature +10", ON, 0, [light(1, 70, 210)])
-check("on --temperature 4000K", OFF, 0, [light(1, 33, 250)])
-check("on --temperature 7000k", OFF, 0, [light(1, 33, 143)])
-check("on --temperature 2900K", OFF, 0, [light(1, 33, 344)])
-check("status", ON, 0, None, "On, brightness 40%, temperature 200 (about 5000K)")
+check("--brightness +10 --temperature 3300", ON, 0, [light(1, 50, 303)])
+
+# Temperature steps, from the mock light's 5000K. Up is cooler.
+check("--temperature +200", ON, 0, [light(1, 40, 192)])
+check("--temperature -200K", ON, 0, [light(1, 40, 208)])
+check("--temperature +4100", ON, 0, [light(1, 40, 143)])
+check("--temperature -4100", ON, 0, [light(1, 40, 344)])
+check("--temperature +1", [light(1, 40, 150)], 0, [light(1, 40, 149)])
+check("--temperature +200", [light(1, 40, 143)], 0, [light(1, 40, 143)])
+check("--temperature +200", OFF, 0, None)
+check("--brightness +10 --temperature -200", ON, 0, [light(1, 50, 208)])
+check("--brightness 70 --temperature +200", ON, 0, [light(1, 70, 192)])
+check("status", ON, 0, None, "On, brightness 40%, temperature 5000K")
 check("status", OFF, 0, None, "Off, brightness 40%")
 check("status", [light(0), light(1, 60)], 0, None, "Light 2: On, brightness 60%")
 check("status", [], 1, None)
@@ -115,10 +133,10 @@ check("on --ip 127.0.0.1:9", OFF, 1, None)
 check("on", [], 1, None)
 check("--help", OFF, 0, None)
 for bad in ("save on", "save --brightness 5", "status --preset call", "on --preset", "on --preset a/b",
-            "on --preset missing", "--preset call --brightness +10", "status on", "status --brightness 5", "status --temperature +10", "on off", "dim", "--colour 5", "--brightness", "--brightness --ip x", "--brightness 101",
+            "on --preset missing", "--preset call --brightness +10", "status on", "status --brightness 5", "status --temperature +200", "on off", "dim", "--colour 5", "--brightness", "--brightness --ip x", "--brightness 101",
             "--brightness abc", "--brightness +0", "--brightness +101", "--brightness -101", "--brightness +",
-            "on --brightness +10", "--brightness -10 off", "--temperature 142", "--temperature 345", "--temperature 2899K", "--temperature 7001K",
-            "--temperature K", "--temperature +0", "--temperature +200K", "on --temperature +10", "--ip="):
+            "on --brightness +10", "--brightness -10 off", "--temperature 250", "--temperature 2899", "--temperature 7001K",
+            "--temperature K", "--temperature +0", "--temperature +4101", "on --temperature +200", "--ip="):
     check(bad, OFF, 2, None)
 
 # Saving. These change the settings file, so they come last and build on each other.
@@ -126,26 +144,41 @@ before = config.read_text(encoding="utf-8-sig")
 check("save", OFF, 1, None)
 check("save --preset call", OFF, 1, None)
 assert config.read_text(encoding="utf-8-sig") == before, "a failed save changed the settings file"
-check("save --preset call", [light(1, 60, 300)], 0, None, 'the preset "call"')
+check("save --preset call", [light(1, 60, 303)], 0, None, 'temperature 3300K as the preset "call"')
 check("save --preset video", [light(0, 1, 150), light(1, 80, 180)], 0, None)
 check("on", OFF, 0, PREFERRED)
-check("on --preset call", OFF, 0, [light(1, 60, 300)])
-check("on --preset CALL", ON, 0, [light(1, 60, 300)])
+check("on --preset call", OFF, 0, [light(1, 60, 303)])
+check("on --preset CALL", ON, 0, [light(1, 60, 303)])
 check("--preset video", OFF, 0, [light(1, 80, 180)])
-check("--preset video", ON, 0, OFF)
-check("on --preset call --brightness 5", OFF, 0, [light(1, 5, 300)])
-check("save --preset Call", [light(1, 61, 301)], 0, None)
-check("on --preset call", OFF, 0, [light(1, 61, 301)])
+check("--preset video", ON, 0, [light(1, 80, 180)])
+check("toggle --preset video", ON, 0, OFF)
+check("on --preset call --brightness 5", OFF, 0, [light(1, 5, 303)])
+check("save --preset Call", [light(1, 61, 313)], 0, None)
+check("on --preset call", OFF, 0, [light(1, 61, 312)])  # 3195K is saved as 3200K
 check("save", [light(1, 44, 244)], 0, None, "your defaults")
 check("on", OFF, 0, [light(1, 44, 244)])
 check("on --preset video", OFF, 0, [light(1, 80, 180)])
 text = config.read_text(encoding="utf-8-sig")
 assert text.lower().count("preset.call") == 1, "saving a preset again should replace it"
+assert "<value>4100</value>" in text and "temperature=5550K" in text, "temperatures should be saved in Kelvin"
 assert not list(app.parent.glob("*.new")), "temporary file left behind"
 
-config.write_text(text.replace("brightness=80; temperature=180", "brightness=80; temperature=4000K"), encoding="utf-8")
+
+def with_settings(old, new):
+    assert old in text, old
+    config.write_text(text.replace(old, new), encoding="utf-8")
+
+
+# Settings files from before version 3 use the light's own units
+with_settings("temperature=5550K", "temperature=250")
 check("on --preset video", OFF, 0, [light(1, 80, 250)])
-config.write_text(text.replace("brightness=80; temperature=180", "brightness=800; temperature=180"), encoding="utf-8")
+with_settings("<value>4100</value>", "<value>250</value>")
+check("on", OFF, 0, [light(1, 44, 250)])
+
+with_settings("<value>4100</value>", "<value>500</value>")
+check("on", OFF, 1, None)
+check("off", ON, 0, OFF)
+with_settings("brightness=80", "brightness=800")
 check("on --preset video", OFF, 1, None)
 check("on", OFF, 0, [light(1, 44, 244)])
 if sys.platform == "win32":

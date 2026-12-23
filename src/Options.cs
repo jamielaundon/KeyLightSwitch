@@ -3,7 +3,8 @@ using System.Linq;
 
 namespace KeyLightSwitch
 {
-    enum LightAction { Toggle, On, Off, Status, Save }
+    // Set changes brightness, temperature or both, without toggling
+    enum LightAction { Toggle, Set, On, Off, Status, Save }
 
     class UsageException : Exception
     {
@@ -13,27 +14,25 @@ namespace KeyLightSwitch
     // Command-line options. Anything left null comes from the settings file.
     class Options
     {
-        public const int MinTemperature = 143, MaxTemperature = 344;
-        const int MinKelvin = 2900, MaxKelvin = 7000;
-
         public const string Usage = @"Usage: KeyLightSwitch [on|off|toggle|status|save] [options]
 
   on                 Turn on at the chosen brightness and temperature
   off                Turn off
-  toggle             Turn off if on, or on if off (default)
+  toggle             Turn off if on, or on if off. This is the default if you
+                     don't use --preset, --brightness or --temperature
   status             Show the light's current state without changing it
   save               Save the light's current brightness and temperature as your
                      defaults, or as a preset if used with --preset
 
   --ip <address>     Address of the light, such as 192.168.1.50
-  --preset <name>    Use a saved preset, such as: on --preset call
-  --brightness <n>   Brightness when turned on, 0 to 100
-  --brightness +<n>  Make a light that is on brighter by this much, such as +10
-  --brightness -<n>  Make a light that is on dimmer by this much, such as -10
-  --temperature <n>  Colour temperature when turned on, 143 (cool) to 344 (warm),
-                     or in Kelvin from 7000K (cool) to 2900K (warm)
-  --temperature +<n> Make a light that is on warmer by this much, such as +10
-  --temperature -<n> Make a light that is on cooler by this much, such as -10
+  --preset <name>    Use a saved preset, such as: --preset call
+  --brightness <n>   Set the brightness, 1 to 100, or 0 to turn off
+  --brightness +<n>  Make the light brighter by this much, such as +10
+  --brightness -<n>  Make the light dimmer by this much, such as -10.
+                     It turns off when it reaches 0, and + turns it back on
+  --temperature <n>  Set the colour temperature in Kelvin, 2900 (warm) to 7000 (cool)
+  --temperature +<n> Make the light cooler by this many Kelvin, such as +200
+  --temperature -<n> Make the light warmer by this many Kelvin, such as -200
   --help             Show this help
 
 Options that are left out are read from the settings file.";
@@ -103,12 +102,14 @@ Options that are left out are read from the settings file.";
                     case "--brightness":
                         string brightness = NextValue();
                         options.Brightness = IsStep(brightness) ? null : ParseNumber(name, brightness, 0, 100);
-                        options.BrightnessStep = IsStep(brightness) ? ParseStep(name, brightness) : null;
+                        options.BrightnessStep = IsStep(brightness) ? ParseStep(name, brightness, 100) : null;
                         break;
                     case "--temperature":
                         string temperature = NextValue();
-                        options.Temperature = IsStep(temperature) ? null : ParseTemperature(name, temperature);
-                        options.TemperatureStep = IsStep(temperature) ? ParseStep(name, temperature) : null;
+                        options.Temperature = IsStep(temperature)
+                            ? null : ParseNumber(name, WithoutK(temperature), Kelvin.Min, Kelvin.Max);
+                        options.TemperatureStep = IsStep(temperature)
+                            ? ParseStep(name, WithoutK(temperature), Kelvin.Max - Kelvin.Min) : null;
                         break;
                     case "--help":
                     case "-h":
@@ -133,6 +134,12 @@ Options that are left out are read from the settings file.";
             {
                 throw new UsageException("A step such as +10 can't be used with --preset");
             }
+            // Buttons for a particular look must not turn off a light that is already on
+            if (!actionGiven && (options.Preset != null || options.HasStep
+                || options.Brightness != null || options.Temperature != null))
+            {
+                options.Action = LightAction.Set;
+            }
             if (options.HasStep && actionGiven)
             {
                 throw new UsageException("A step such as +10 can't be used with on, off or toggle");
@@ -142,29 +149,15 @@ Options that are left out are read from the settings file.";
 
         static bool IsStep(string value) => value.StartsWith('+') || value.StartsWith('-');
 
-        // Accepts the light's own units (mireds) or Kelvin, such as 250 or 4000K
-        public static int ParseTemperature(string name, string value)
-        {
-            bool isKelvin = value.EndsWith("K", StringComparison.OrdinalIgnoreCase);
-            int min = isKelvin ? MinKelvin : MinTemperature;
-            int max = isKelvin ? MaxKelvin : MaxTemperature;
+        // Kelvin, such as 4000 or 4000K
+        static string WithoutK(string value) =>
+            value.EndsWith("K", StringComparison.OrdinalIgnoreCase) ? value.Substring(0, value.Length - 1) : value;
 
-            if (!int.TryParse(isKelvin ? value.Substring(0, value.Length - 1) : value, out int number)
-                || number < min || number > max)
-            {
-                throw new UsageException(
-                    $"{name} must be from {MinTemperature} to {MaxTemperature}, or from {MinKelvin}K to {MaxKelvin}K");
-            }
-            return isKelvin
-                ? Math.Clamp((int)Math.Round(1000000.0 / number), MinTemperature, MaxTemperature)
-                : number;
-        }
-
-        static int ParseStep(string name, string value)
+        static int ParseStep(string name, string value, int max)
         {
-            if (!int.TryParse(value, out int step) || step == 0 || step < -100 || step > 100)
+            if (!int.TryParse(value, out int step) || step == 0 || step < -max || step > max)
             {
-                throw new UsageException($"{name} steps must be from +1 to +100 or -1 to -100");
+                throw new UsageException($"{name} steps must be from +1 to +{max} or -1 to -{max}");
             }
             return step;
         }

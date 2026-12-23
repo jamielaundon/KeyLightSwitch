@@ -24,7 +24,6 @@ namespace KeyLightSwitch
     class Program
     {
         const int DefaultPort = 9123;
-        const int LowestStepBrightness = 3; // so that dimming never looks like switching off
         static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(5);
 
         static readonly HttpClient client = new HttpClient { Timeout = RequestTimeout };
@@ -119,14 +118,9 @@ namespace KeyLightSwitch
             }
         }
 
-        // For example "On, brightness 25%, temperature 250 (about 4000K)"
-        static string DescribeLight(Light light)
-        {
-            string kelvin = light.temperature > 0
-                ? $" (about {Math.Round(1000000.0 / light.temperature / 50) * 50}K)"
-                : "";
-            return $"{(light.on == 1 ? "On" : "Off")}, brightness {light.brightness}%, temperature {light.temperature}{kelvin}";
-        }
+        // For example "On, brightness 25%, temperature 4000K"
+        static string DescribeLight(Light light) =>
+            $"{(light.on == 1 ? "On" : "Off")}, brightness {light.brightness}%, temperature {Kelvin.FromLight(light.temperature)}K";
 
         // Saves the look of the first light that is on, as a preset or as the defaults
         static void SaveLook(KeyLightAir keylight, string preset)
@@ -135,7 +129,7 @@ namespace KeyLightSwitch
                 ?? throw new InvalidOperationException("The light is off. Turn it on and set it how you like it, then save.");
 
             int brightness = Math.Clamp(light.brightness, 0, 100);
-            int temperature = Math.Clamp(light.temperature, Options.MinTemperature, Options.MaxTemperature);
+            int temperature = Kelvin.FromLight(light.temperature);
             if (preset != null)
             {
                 SettingsFile.SavePreset(preset, brightness, temperature);
@@ -145,39 +139,71 @@ namespace KeyLightSwitch
                 SettingsFile.SaveDefaults(brightness, temperature);
             }
 
-            string message = $"Saved brightness {brightness}%, temperature {temperature} as "
+            string message = $"Saved brightness {brightness}%, temperature {temperature}K as "
                 + (preset != null ? $"the preset \"{preset}\"" : "your defaults");
             Console.WriteLine(message);
             Popup.ShowInfoIfNoTerminal(message);
         }
 
-        // Changes the brightness or temperature of lights that are on. Lights that are off stay off.
-        static async Task AdjustAsync(KeyLightAir keylight, Options options, string url)
+        // Sets a light to a look. Brightness 0 means off.
+        static void ApplyLook(Light light, int brightness, int temperature)
         {
-            var lightsOn = keylight.lights.Where(light => light.on == 1).ToList();
-            if (lightsOn.Count == 0)
+            light.on = brightness > 0 ? 1 : 0;
+            if (brightness > 0)
+            {
+                light.brightness = brightness;
+                light.temperature = temperature;
+            }
+        }
+
+        // Handles --brightness, --temperature and --preset without on, off or toggle. Lights that
+        // are on keep anything that wasn't asked to change.
+        static async Task SetAsync(KeyLightAir keylight, Options options, (int Brightness, int Temperature)? preset, string url)
+        {
+            bool wasOn = keylight.lights.Any(light => light.on == 1);
+            bool turnsOn = preset != null || options.Brightness != null || options.Temperature != null
+                || options.BrightnessStep > 0;
+            if (!wasOn && !turnsOn)
             {
                 Console.WriteLine("The light is off, so nothing was changed");
                 return;
             }
 
-            foreach (Light light in lightsOn)
+            // If some lights are on, leave the others off
+            foreach (Light light in keylight.lights.Where(light => !wasOn || light.on == 1))
             {
-                if (options.BrightnessStep is int brightnessStep)
+                int brightness = options.Brightness ?? preset?.Brightness
+                    ?? (options.BrightnessStep is int brightnessStep
+                        ? Math.Clamp((wasOn ? light.brightness : 0) + brightnessStep, 0, 100)
+                        : wasOn ? light.brightness : Properties.Settings.Default.brightness);
+
+                int temperature;
+                if ((options.Temperature ?? preset?.Temperature) is int kelvin)
                 {
-                    light.brightness = Math.Clamp(light.brightness + brightnessStep, LowestStepBrightness, 100);
+                    temperature = Kelvin.ToLight(kelvin);
                 }
-                if (options.TemperatureStep is int temperatureStep)
+                else if (options.TemperatureStep is int temperatureStep)
                 {
-                    light.temperature = Math.Clamp(
-                        light.temperature + temperatureStep, Options.MinTemperature, Options.MaxTemperature);
+                    temperature = Kelvin.StepLight(light.temperature, temperatureStep);
                 }
-                light.brightness = options.Brightness ?? light.brightness;
-                light.temperature = options.Temperature ?? light.temperature;
-                Console.WriteLine($"Setting brightness {light.brightness}, temperature {light.temperature}...");
+                else
+                {
+                    // Stepping back up after dimming to off keeps the colour it had
+                    temperature = wasOn || options.BrightnessStep != null
+                        ? light.temperature
+                        : Kelvin.ToLight(DefaultTemperature);
+                }
+
+                ApplyLook(light, brightness, temperature);
+                Console.WriteLine(light.on == 1
+                    ? $"Setting brightness {light.brightness}%, temperature {Kelvin.FromLight(light.temperature)}K..."
+                    : "Turning off...");
             }
             await SetLightAsync(keylight, url);
         }
+
+        static int DefaultTemperature =>
+            Kelvin.FromSettings(Properties.Settings.Default.temperature, "the settings file");
 
         static async Task RunAsync(Options options)
         {
@@ -185,15 +211,11 @@ namespace KeyLightSwitch
             client.DefaultRequestHeaders.Accept.Add(
                 new MediaTypeWithQualityHeaderValue("application/json"));
 
-            // Values on the command line come first, then the preset, then the defaults
-            int brightness = Properties.Settings.Default.brightness;
-            int temperature = Properties.Settings.Default.temperature;
+            (int Brightness, int Temperature)? preset = null;
             if (options.Preset != null && options.Action != LightAction.Save)
             {
-                (brightness, temperature) = SettingsFile.LoadPreset(options.Preset);
+                preset = SettingsFile.LoadPreset(options.Preset);
             }
-            brightness = options.Brightness ?? brightness;
-            temperature = options.Temperature ?? temperature;
 
             var url = "elgato/lights";
 
@@ -220,9 +242,9 @@ namespace KeyLightSwitch
                 return;
             }
 
-            if (options.HasStep)
+            if (options.Action == LightAction.Set)
             {
-                await AdjustAsync(keylight, options, url);
+                await SetAsync(keylight, options, preset, url);
                 return;
             }
 
@@ -240,12 +262,14 @@ namespace KeyLightSwitch
             }
             else
             {
-                Console.WriteLine("Turning on...");
+                // Values on the command line come first, then the preset, then the defaults
+                int brightness = options.Brightness ?? preset?.Brightness ?? Properties.Settings.Default.brightness;
+                int temperature = options.Temperature ?? preset?.Temperature ?? DefaultTemperature;
+
+                Console.WriteLine(brightness > 0 ? "Turning on..." : "Turning off...");
                 foreach (Light light in keylight.lights)
                 {
-                    light.on = 1;
-                    light.brightness = brightness;
-                    light.temperature = temperature;
+                    ApplyLook(light, brightness, Kelvin.ToLight(temperature));
                 }
             }
 

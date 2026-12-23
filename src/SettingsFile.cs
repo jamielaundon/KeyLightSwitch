@@ -12,7 +12,7 @@ namespace KeyLightSwitch
     // Settings.Default.Save() isn't used because it writes to a separate file under AppData,
     // which would then override any changes made by hand to the file next to the app.
     //
-    // Presets are stored as: <appSettings><add key="preset.call" value="brightness=40; temperature=250" />
+    // Presets are stored as: <appSettings><add key="preset.call" value="brightness=40; temperature=4000K" />
     static class SettingsFile
     {
         const string PresetPrefix = "preset.";
@@ -33,13 +33,13 @@ namespace KeyLightSwitch
                     : $"To make it, set the light how you like it, then run: KeyLightSwitch save --preset {name}"));
             }
 
-            Match match = Regex.Match(value, @"^\s*brightness\s*=\s*(\w+)\s*;\s*temperature\s*=\s*(\w+)\s*;?\s*$", RegexOptions.IgnoreCase);
+            Match match = Regex.Match(value, @"^\s*brightness\s*=\s*(\w+)\s*;\s*temperature\s*=\s*(\d{1,5})K?\s*;?\s*$", RegexOptions.IgnoreCase);
             try
             {
                 if (match.Success)
                 {
                     return (Options.ParseNumber("brightness", match.Groups[1].Value, 0, 100),
-                        Options.ParseTemperature("temperature", match.Groups[2].Value));
+                        Kelvin.FromSettings(int.Parse(match.Groups[2].Value), $"the preset \"{name}\""));
                 }
             }
             catch (UsageException e)
@@ -47,7 +47,7 @@ namespace KeyLightSwitch
                 throw new FormatException($"The preset \"{name}\" in the settings file is not valid: {e.Message}");
             }
             throw new FormatException(
-                $"The preset \"{name}\" in the settings file is not valid. It should look like: brightness=40; temperature=250");
+                $"The preset \"{name}\" in the settings file is not valid. It should look like: brightness=40; temperature=4000K");
         }
 
         public static void SaveDefaults(int brightness, int temperature)
@@ -78,7 +78,7 @@ namespace KeyLightSwitch
                     preset = new XElement("add", new XAttribute("key", key));
                     appSettings.Add("  ", preset, "\n  ");
                 }
-                preset.SetAttributeValue("value", $"brightness={brightness}; temperature={temperature}");
+                preset.SetAttributeValue("value", $"brightness={brightness}; temperature={temperature}K");
             });
         }
 

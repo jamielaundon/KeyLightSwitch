@@ -19,9 +19,9 @@ Edit `KeyLightSwitch.dll.config`, next to the app, before you first run it. You 
 |---|---|---|
 | `ip` | placeholder | Address of your light, such as `192.168.1.50`. A full URL such as `http://192.168.1.50:9123/` also works. The port is 9123 if you only give an address. |
 | `brightness` | 25 | Brightness when turned on, as a percentage |
-| `temperature` | 250 | Colour temperature when turned on, in the light's own units (see below) |
+| `temperature` | 4000 | Colour temperature when turned on, in Kelvin, from 2900 (warm) to 7000 (cool) |
 
-In the settings file, temperature is in mireds, not Kelvin: divide 1,000,000 by the Kelvin value. The light's range is about 143 (7000K, cool) to 344 (2900K, warm), and the default of 250 is 4000K.
+Settings files from before version 3 hold temperature as a number from 143 to 344. These still work, and running `save` updates your default to Kelvin.
 
 Unzipping a new version or building again can overwrite this file, so keep a copy of your settings.
 
@@ -35,14 +35,14 @@ Run `KeyLightSwitch.exe` on its own to toggle the light, or add options, for exa
 
     KeyLightSwitch on
     KeyLightSwitch off
-    KeyLightSwitch on --brightness 60 --temperature 200
+    KeyLightSwitch on --brightness 60 --temperature 5000
     KeyLightSwitch --brightness +10
     KeyLightSwitch --brightness -10
-    KeyLightSwitch --temperature +10
-    KeyLightSwitch on --temperature 4000K
+    KeyLightSwitch --temperature 4000
+    KeyLightSwitch --temperature +200
     KeyLightSwitch status
     KeyLightSwitch save --preset call
-    KeyLightSwitch on --preset call
+    KeyLightSwitch --preset call
     KeyLightSwitch toggle --ip 192.168.1.51
 
 On Windows 11 24H2 or later, no window opens when you run it from a shortcut. On older versions of Windows, a console window appears briefly.
@@ -51,18 +51,20 @@ On Windows 11 24H2 or later, no window opens when you run it from a shortcut. On
 |---|---|
 | `on` | Turn on at the chosen brightness and temperature. If it's already on, this updates them. |
 | `off` | Turn off |
-| `toggle` | Turn off if on, or on if off. This is the default. |
+| `toggle` | Turn off if on, or on if off. This is the default if you don't use `--preset`, `--brightness` or `--temperature`. |
 | `status` | Show whether the light is on, with its brightness and temperature, without changing anything. From a shortcut, this appears in a pop-up. |
 | `save` | Save the light's current brightness and temperature as your defaults, or as a preset if used with `--preset`. The light must be on. |
 | `--preset <name>` | Use a saved preset |
 | `--ip <address>` | Address of the light |
-| `--brightness <n>` | Brightness when turned on, 0 to 100 |
-| `--brightness +<n>` or `-<n>` | Make the light brighter or dimmer than it is now, between 3 and 100. If it's off, it stays off. Can't be used with `on`, `off` or `toggle`. |
-| `--temperature <n>` | Colour temperature when turned on, 143 (cool) to 344 (warm), or in Kelvin from `7000K` to `2900K` |
-| `--temperature +<n>` or `-<n>` | Make the light warmer (`+`) or cooler (`-`) than it is now. The same rules apply as for brightness steps, and steps are in the light's own units, not Kelvin. |
+| `--brightness <n>` | Set the brightness, 1 to 100, or 0 to turn off |
+| `--brightness +<n>` or `-<n>` | Make the light brighter or dimmer than it is now. It turns off when it reaches 0, and `+` turns it back on. |
+| `--temperature <n>` | Set the colour temperature in Kelvin, 2900 (warm) to 7000 (cool) |
+| `--temperature +<n>` or `-<n>` | Make the light cooler (`+`) or warmer (`-`) than it is now, in Kelvin. If it's off, it stays off. |
 | `--help` | Show the options |
 
-Options you leave out come from the settings file. They only apply to that run, unless you use `save`.
+`--brightness`, `--temperature` and `--preset` never toggle the light, so they suit Stream Deck buttons. If the light is on, they change only what you ask for. If it's off, they turn it on, using your defaults for the rest. Steps such as `+10` can't be used with `on`, `off`, `toggle` or `--preset`.
+
+Options only apply to that run, unless you use `save`.
 
 ### Presets
 
@@ -70,12 +72,12 @@ Presets are named looks. To make one, set the light how you like it, then run:
 
     KeyLightSwitch save --preset call
 
-Use it with `KeyLightSwitch on --preset call`. Include `on` for buttons that switch between presets, as without it the light toggles off if it's already on. Any `--brightness` or `--temperature` you add takes priority over the preset.
+Use it with `KeyLightSwitch --preset call`. Any `--brightness` or `--temperature` you add takes priority over the preset.
 
 Names can use letters, numbers, `-` and `_`. Saving to the same name again replaces the preset. To change or delete one by hand, edit the `appSettings` section that appears in the settings file:
 
     <appSettings>
-      <add key="preset.call" value="brightness=40; temperature=250" />
+      <add key="preset.call" value="brightness=40; temperature=4000K" />
     </appSettings>
 
 Saving needs permission to change the settings file, so keep the app out of protected folders such as `Program Files`.
