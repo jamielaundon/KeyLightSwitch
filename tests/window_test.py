@@ -69,7 +69,21 @@ subprocess.run(["powershell", "-NoProfile", "-Command",
                 f"$s.TargetPath='{app}';$s.Arguments='{BAD_ARGS}';$s.Save()"], check=True)
 
 # Leave our own console first, as Explorer and Stream Deck don't have one to share
+# and don't pass on any output handles. Python's own printing isn't affected.
 kernel32.FreeConsole()
-check("run directly", lambda: subprocess.Popen(f'"{app}" {BAD_ARGS}'))
-check("run by the Windows shell", lambda: open_with_shell(app, BAD_ARGS))
-check("run from a shortcut", lambda: open_with_shell(lnk))
+kernel32.SetStdHandle.argtypes = [wintypes.DWORD, wintypes.HANDLE]
+for std_handle in (-10, -11, -12):
+    kernel32.SetStdHandle(std_handle & 0xFFFFFFFF, None)
+
+failures = 0
+for name, launch in {
+    "run directly": lambda: subprocess.Popen(f'"{app}" {BAD_ARGS}'),
+    "run by the Windows shell": lambda: open_with_shell(app, BAD_ARGS),
+    "run from a shortcut": lambda: open_with_shell(lnk),
+}.items():
+    try:
+        check(name, launch)
+    except AssertionError as error:
+        failures += 1
+        print("FAIL", error, flush=True)
+sys.exit(1 if failures else 0)
