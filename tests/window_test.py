@@ -19,12 +19,13 @@ user32.FindWindowW.restype = wintypes.HWND
 user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
 user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
 kernel32.OpenProcess.restype = wintypes.HANDLE
+kernel32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
 kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
 kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
 shell32.ShellExecuteW.restype = ctypes.c_void_p
 shell32.ShellExecuteW.argtypes = [wintypes.HWND] + [wintypes.LPCWSTR] * 4 + [ctypes.c_int]
 
-WM_COMMAND, IDOK, ERROR_INVALID_HANDLE = 0x111, 1, 6
+WM_CLOSE, ERROR_INVALID_HANDLE = 0x10, 6
 BAD_ARGS = "on --ip 127.0.0.1:9"  # nothing listens here, so the app must fail
 
 
@@ -39,7 +40,7 @@ def check(name, launch):
 
     pid = wintypes.DWORD()
     user32.GetWindowThreadProcessId(window, ctypes.byref(pid))
-    process = kernel32.OpenProcess(0x100000 | 0x1000, False, pid.value)
+    process = kernel32.OpenProcess(0x100000 | 0x1000 | 0x1, False, pid.value)
 
     # Joining the app's console only fails this way if it doesn't have one
     kernel32.FreeConsole()
@@ -48,11 +49,15 @@ def check(name, launch):
     if attached:
         kernel32.FreeConsole()
 
-    user32.PostMessageW(window, WM_COMMAND, IDOK, 0)
-    assert kernel32.WaitForSingleObject(process, 10000) == 0, f"{name}: did not exit"
+    user32.PostMessageW(window, WM_CLOSE, 0, 0)
+    exited = kernel32.WaitForSingleObject(process, 10000) == 0
     code = wintypes.DWORD()
     kernel32.GetExitCodeProcess(process, ctypes.byref(code))
+    if not exited:
+        kernel32.TerminateProcess(process, 99)  # don't leave it for the next check to find
+
     assert not attached and error == ERROR_INVALID_HANDLE, f"{name}: a console window opened (error {error})"
+    assert exited, f"{name}: no console window, but it did not exit"
     assert code.value == 1, f"{name}: exit code {code.value}"
     print("ok  ", name, flush=True)
 
