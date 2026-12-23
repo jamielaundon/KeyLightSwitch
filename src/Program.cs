@@ -90,14 +90,14 @@ namespace KeyLightSwitch
                 Console.Error.WriteLine(e.Message);
                 Console.Error.WriteLine();
                 Console.Error.WriteLine(Options.Usage);
-                ErrorPopup.ShowIfNoTerminal(e.Message);
+                Popup.ShowErrorIfNoTerminal(e.Message);
                 return 2;
             }
             catch (Exception e)
             {
                 string message = Describe(e);
                 Console.Error.WriteLine(message);
-                ErrorPopup.ShowIfNoTerminal(message);
+                Popup.ShowErrorIfNoTerminal(message);
                 return 1;
             }
         }
@@ -117,6 +117,15 @@ namespace KeyLightSwitch
                 default:
                     return error.Message;
             }
+        }
+
+        // For example "On, brightness 25%, temperature 250 (about 4000K)"
+        static string DescribeLight(Light light)
+        {
+            string kelvin = light.temperature > 0
+                ? $" (about {Math.Round(1000000.0 / light.temperature / 50) * 50}K)"
+                : "";
+            return $"{(light.on == 1 ? "On" : "Off")}, brightness {light.brightness}%, temperature {light.temperature}{kelvin}";
         }
 
         // Changes the brightness or temperature of lights that are on. Lights that are off stay off.
@@ -161,6 +170,15 @@ namespace KeyLightSwitch
             if (keylight?.lights == null || keylight.lights.Count == 0)
             {
                 throw new InvalidOperationException($"The device at {client.BaseAddress} did not report any lights");
+            }
+
+            if (options.Action == LightAction.Status)
+            {
+                string status = string.Join(Environment.NewLine, keylight.lights.Select((light, index) =>
+                    (keylight.lights.Count > 1 ? $"Light {index + 1}: " : "") + DescribeLight(light)));
+                Console.WriteLine(status);
+                Popup.ShowInfoIfNoTerminal(status);
+                return;
             }
 
             if (options.HasStep)

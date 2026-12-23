@@ -2,7 +2,7 @@ using System;
 
 namespace KeyLightSwitch
 {
-    enum LightAction { Toggle, On, Off }
+    enum LightAction { Toggle, On, Off, Status }
 
     class UsageException : Exception
     {
@@ -15,11 +15,12 @@ namespace KeyLightSwitch
         public const int MinTemperature = 143, MaxTemperature = 344;
         const int MinKelvin = 2900, MaxKelvin = 7000;
 
-        public const string Usage = @"Usage: KeyLightSwitch [on|off|toggle] [options]
+        public const string Usage = @"Usage: KeyLightSwitch [on|off|toggle|status] [options]
 
   on                 Turn on at the chosen brightness and temperature
   off                Turn off
   toggle             Turn off if on, or on if off (default)
+  status             Show the light's current state without changing it
 
   --ip <address>     Address of the light, such as 192.168.1.50
   --brightness <n>   Brightness when turned on, 0 to 100
@@ -75,9 +76,10 @@ Options that are left out are read from the settings file.";
                     case "on":
                     case "off":
                     case "toggle":
+                    case "status":
                         if (actionGiven)
                         {
-                            throw new UsageException("Choose only one of on, off or toggle");
+                            throw new UsageException("Choose only one of on, off, toggle or status");
                         }
                         options.Action = Enum.Parse<LightAction>(name, ignoreCase: true);
                         actionGiven = true;
@@ -105,6 +107,11 @@ Options that are left out are read from the settings file.";
                 }
             }
 
+            if (options.Action == LightAction.Status
+                && (options.HasStep || options.Brightness != null || options.Temperature != null))
+            {
+                throw new UsageException("status only shows the light's state, so it can't be used with --brightness or --temperature");
+            }
             if (options.HasStep && actionGiven)
             {
                 throw new UsageException("A step such as +10 can't be used with on, off or toggle");

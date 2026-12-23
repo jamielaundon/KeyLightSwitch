@@ -40,6 +40,7 @@ Run `KeyLightSwitch.exe` on its own to toggle the light, or add options, for exa
     KeyLightSwitch --brightness -10
     KeyLightSwitch --temperature +10
     KeyLightSwitch on --temperature 4000K
+    KeyLightSwitch status
     KeyLightSwitch toggle --ip 192.168.1.51
 
 On Windows 11 24H2 or later, no window opens when you run it from a shortcut. On older versions of Windows, a console window appears briefly.
@@ -49,6 +50,7 @@ On Windows 11 24H2 or later, no window opens when you run it from a shortcut. On
 | `on` | Turn on at the chosen brightness and temperature. If it's already on, this updates them. |
 | `off` | Turn off |
 | `toggle` | Turn off if on, or on if off. This is the default. |
+| `status` | Show whether the light is on, with its brightness and temperature, without changing anything. From a shortcut, this appears in a pop-up. |
 | `--ip <address>` | Address of the light |
 | `--brightness <n>` | Brightness when turned on, 0 to 100 |
 | `--brightness +<n>` or `-<n>` | Make the light brighter or dimmer than it is now, between 3 and 100. If it's off, it stays off. Can't be used with `on`, `off` or `toggle`. |

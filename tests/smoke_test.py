@@ -60,13 +60,14 @@ def light(on, brightness=40, temperature=200):
     return {"on": on, "brightness": brightness, "temperature": temperature}
 
 
-def check(args, start, code, expected):
+def check(args, start, code, expected, output=""):
     """expected is the lights that should be sent, or None if nothing should be"""
     global failures
     lights[:] = start
     puts.clear()
     result = subprocess.run([str(app), *args.split()], capture_output=True, text=True, timeout=30)
     ok = result.returncode == code and puts == ([] if expected is None else [expected])
+    ok = ok and output in result.stdout
     failures += not ok
     print("ok  " if ok else "FAIL", repr(args), "exit", result.returncode)
     if not ok:
@@ -105,11 +106,15 @@ check("--brightness 70 --temperature +10", ON, 0, [light(1, 70, 210)])
 check("on --temperature 4000K", OFF, 0, [light(1, 33, 250)])
 check("on --temperature 7000k", OFF, 0, [light(1, 33, 143)])
 check("on --temperature 2900K", OFF, 0, [light(1, 33, 344)])
+check("status", ON, 0, None, "On, brightness 40%, temperature 200 (about 5000K)")
+check("status", OFF, 0, None, "Off, brightness 40%")
+check("status", [light(0), light(1, 60)], 0, None, "Light 2: On, brightness 60%")
+check("status", [], 1, None)
 check(f"on --ip http://{address}/", OFF, 0, PREFERRED)
 check("on --ip 127.0.0.1:9", OFF, 1, None)
 check("on", [], 1, None)
 check("--help", OFF, 0, None)
-for bad in ("on off", "dim", "--colour 5", "--brightness", "--brightness --ip x", "--brightness 101",
+for bad in ("status on", "status --brightness 5", "status --temperature +10", "on off", "dim", "--colour 5", "--brightness", "--brightness --ip x", "--brightness 101",
             "--brightness abc", "--brightness +0", "--brightness +101", "--brightness -101", "--brightness +",
             "on --brightness +10", "--brightness -10 off", "--temperature 142", "--temperature 345", "--temperature 2899K", "--temperature 7001K",
             "--temperature K", "--temperature +0", "--temperature +200K", "on --temperature +10", "--ip="):
