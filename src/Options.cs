@@ -16,13 +16,14 @@ namespace KeyLightSwitch
     {
         public const string Usage = @"Usage: KeyLightSwitch [on|off|toggle|status|save] [options]
 
-  on                 Turn on at the chosen brightness and temperature
+  on                 Turn on with the preset called default, or your chosen options
   off                Turn off
   toggle             Turn off if on, or on if off. This is the default if you
                      don't use --preset, --brightness or --temperature
   status             Show the light's current state without changing it
-  save               Save the light's current brightness and temperature as your
-                     defaults, or as a preset if used with --preset
+  save               Save the light's current brightness and temperature as the
+                     preset called default, or another one if used with --preset.
+                     Used with --ip, saves the light's address instead
 
   --ip <address>     Address of the light, such as 192.168.1.50
   --preset <name>    Use a saved preset, such as: --preset call
@@ -35,7 +36,7 @@ namespace KeyLightSwitch
   --temperature -<n> Make the light warmer by this many Kelvin, such as -200
   --help             Show this help
 
-Options that are left out are read from the settings file.";
+Options that are left out come from the preset called default.";
 
         public LightAction Action { get; private set; } = LightAction.Toggle;
         public string Ip { get; private set; }

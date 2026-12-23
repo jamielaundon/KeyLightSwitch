@@ -3,7 +3,7 @@
 Usage: python smoke_test.py path/to/KeyLightSwitch[.exe]
 """
 import json
-import re
+import os
 import shutil
 import subprocess
 import sys
@@ -40,18 +40,20 @@ server = ThreadingHTTPServer(("127.0.0.1", 0), MockLight)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 address = f"127.0.0.1:{server.server_port}"
 
-# Work on a copy whose settings file points at the mock light. The values differ
-# from the built-in defaults, so this also proves the settings file is read.
+# Work on a copy with its own settings file next to it, so that running this never touches
+# your real settings. The values differ from the built-in defaults.
 source = Path(sys.argv[1]).resolve()
 folder = Path(tempfile.mkdtemp())
 shutil.copytree(source.parent, folder / "app")
 app = folder / "app" / source.name
-config = app.parent / "KeyLightSwitch.dll.config"
-text = config.read_text(encoding="utf-8-sig")
-for name, value in {"ip": address, "brightness": "33", "temperature": "4500"}.items():
-    text, count = re.subn(rf'(name="{name}".*?<value>).*?(</value>)', rf"\g<1>{value}\g<2>", text, flags=re.S)
-    assert count == 1, f"setting {name} not found"
-config.write_text(text, encoding="utf-8")
+config = app.parent / "settings.json"
+
+
+def write_settings(settings):
+    config.write_text(json.dumps(settings), encoding="utf-8")
+
+
+write_settings({"ip": address, "presets": {"default": {"brightness": 33, "temperature": 4500}}})
 
 failures = 0
 
@@ -139,11 +141,14 @@ for bad in ("save on", "save --brightness 5", "status --preset call", "on --pres
             "--temperature K", "--temperature +0", "--temperature +4101", "on --temperature +200", "--ip="):
     check(bad, OFF, 2, None)
 
+check("--help", OFF, 0, None, str(config))
+
 # Saving. These change the settings file, so they come last and build on each other.
-before = config.read_text(encoding="utf-8-sig")
+before = config.read_text()
 check("save", OFF, 1, None)
 check("save --preset call", OFF, 1, None)
-assert config.read_text(encoding="utf-8-sig") == before, "a failed save changed the settings file"
+check("save --ip 127.0.0.1:9", ON, 1, None)
+assert config.read_text() == before, "a failed save changed the settings file"
 check("save --preset call", [light(1, 60, 303)], 0, None, 'temperature 3300K as the preset "call"')
 check("save --preset video", [light(0, 1, 150), light(1, 80, 180)], 0, None)
 check("on", OFF, 0, PREFERRED)
@@ -155,38 +160,53 @@ check("toggle --preset video", ON, 0, OFF)
 check("on --preset call --brightness 5", OFF, 0, [light(1, 5, 303)])
 check("save --preset Call", [light(1, 61, 313)], 0, None)
 check("on --preset call", OFF, 0, [light(1, 61, 312)])  # 3195K is saved as 3200K
-check("save", [light(1, 44, 244)], 0, None, "your defaults")
+check("save", [light(1, 44, 244)], 0, None, 'the preset "default"')
 check("on", OFF, 0, [light(1, 44, 244)])
-check("on --preset video", OFF, 0, [light(1, 80, 180)])
-text = config.read_text(encoding="utf-8-sig")
-assert text.lower().count("preset.call") == 1, "saving a preset again should replace it"
-assert "<value>4100</value>" in text and "temperature=5550K" in text, "temperatures should be saved in Kelvin"
+check("--preset default", OFF, 0, [light(1, 44, 244)])
+check(f"save --ip http://{address}", OFF, 0, None, "your light's address")
+saved = json.loads(config.read_text())
+assert saved == {"ip": f"http://{address}", "presets": {
+    "default": {"brightness": 44, "temperature": 4100},
+    "call": {"brightness": 61, "temperature": 3200},
+    "video": {"brightness": 80, "temperature": 5550}}}, saved
 assert not list(app.parent.glob("*.new")), "temporary file left behind"
 
-
-def with_settings(old, new):
-    assert old in text, old
-    config.write_text(text.replace(old, new), encoding="utf-8")
-
-
-# Settings files from before version 3 use the light's own units
-with_settings("temperature=5550K", "temperature=250")
-check("on --preset video", OFF, 0, [light(1, 80, 250)])
-with_settings("<value>4100</value>", "<value>250</value>")
-check("on", OFF, 0, [light(1, 44, 250)])
-
-with_settings("<value>4100</value>", "<value>500</value>")
+# Files edited by hand
+write_settings({"ip": address})
+check("on", OFF, 0, [light(1, 43, 250)])  # the built-in default
+write_settings({"IP": address, "presets": {"Default": {"brightness": 800, "temperature": 4000}}})
 check("on", OFF, 1, None)
 check("off", ON, 0, OFF)
-with_settings("brightness=80", "brightness=800")
-check("on --preset video", OFF, 1, None)
-check("on", OFF, 0, [light(1, 44, 244)])
+write_settings({"ip": address, "presets": {"default": {"brightness": 40, "temperature": 250}}})
+check("on", OFF, 1, None)
+config.write_text('{ "ip": "' + address + '", // my light\n "presets": {}, }')
+check("on", OFF, 0, [light(1, 43, 250)])
+config.write_text('{ "ip": \n oops }')
+check("on", OFF, 1, None)
+write_settings({})
+check("on", OFF, 1, None)
+check(f"on --ip {address}", OFF, 0, [light(1, 43, 250)])
 if sys.platform == "win32":
     config.chmod(0o444)
-    check("save", ON, 1, None)
+    check(f"save --ip {address}", ON, 1, None)
     config.chmod(0o666)
 config.unlink()
-check(f"save --ip {address}", ON, 1, None)
+
+# The settings file in the user's profile. Linux can be pointed
+# at a temporary profile but Windows can't, so there this only runs on GitHub's machines.
+if sys.platform != "win32" or os.environ.get("GITHUB_ACTIONS"):
+    if sys.platform != "win32":
+        os.environ["XDG_CONFIG_HOME"] = str(folder / "profile")
+    profile = Path(os.environ["APPDATA"] if sys.platform == "win32" else os.environ["XDG_CONFIG_HOME"])
+    config = profile / "KeyLightSwitch" / "settings.json"
+    assert not config.exists()
+
+    check("on", OFF, 1, None)
+    assert not config.exists(), "nothing to save yet"
+    check(f"save --ip {address}", OFF, 0, None)
+    check("on", OFF, 0, [light(1, 43, 250)])
+
+    shutil.rmtree(config.parent)
 
 shutil.rmtree(folder, ignore_errors=True)
 print(f"{failures} failed")

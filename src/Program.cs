@@ -5,7 +5,7 @@
 //
 // Controls Elgato Key Light Air API at http://ip.of.light:9123/elgato/lights 
 // JSON looks like: {"numberOfLights":1,"lights":[{"on":1,"brightness":5,"temperature":251}]}
-// Reads preferred brightness/temperature settings from settings file
+// Reads the light's address and presets from settings.json, see Settings.cs
 // Running app GETs the current state, and toggles to preferred brightness and temp, or off.
 // Command-line options can override the settings, see Options.cs
 
@@ -78,6 +78,7 @@ namespace KeyLightSwitch
                 if (options.Help)
                 {
                     Console.WriteLine(Options.Usage);
+                    Console.WriteLine($"Settings file: {Settings.FilePath}");
                     return 0;
                 }
 
@@ -122,25 +123,33 @@ namespace KeyLightSwitch
         static string DescribeLight(Light light) =>
             $"{(light.on == 1 ? "On" : "Off")}, brightness {light.brightness}%, temperature {Kelvin.FromLight(light.temperature)}K";
 
-        // Saves the look of the first light that is on, as a preset or as the defaults
-        static void SaveLook(KeyLightAir keylight, string preset)
+        // "save --ip" saves the address, "save --preset" saves the look of the first light that is
+        // on, and using both saves both. "save" alone saves the look as the default preset.
+        static void SaveSettings(Settings settings, KeyLightAir keylight, Options options)
         {
-            Light light = keylight.lights.FirstOrDefault(l => l.on == 1)
-                ?? throw new InvalidOperationException("The light is off. Turn it on and set it how you like it, then save.");
-
-            int brightness = Math.Clamp(light.brightness, 0, 100);
-            int temperature = Kelvin.FromLight(light.temperature);
-            if (preset != null)
+            string message = "";
+            if (options.Ip != null)
             {
-                SettingsFile.SavePreset(preset, brightness, temperature);
-            }
-            else
-            {
-                SettingsFile.SaveDefaults(brightness, temperature);
+                settings.Ip = options.Ip.Trim();
+                message = $"Saved {settings.Ip} as your light's address. ";
             }
 
-            string message = $"Saved brightness {brightness}%, temperature {temperature}K as "
-                + (preset != null ? $"the preset \"{preset}\"" : "your defaults");
+            if (options.Preset != null || options.Ip == null)
+            {
+                Light light = keylight.lights.FirstOrDefault(l => l.on == 1)
+                    ?? throw new InvalidOperationException("The light is off. Turn it on and set it how you like it, then save.");
+
+                string name = options.Preset ?? Settings.DefaultPreset;
+                var preset = new Preset
+                {
+                    Brightness = Math.Clamp(light.brightness, 0, 100),
+                    Temperature = Kelvin.FromLight(light.temperature)
+                };
+                settings.Presets[name] = preset;
+                message += $"Saved brightness {preset.Brightness}%, temperature {preset.Temperature}K as the preset \"{name}\"";
+            }
+
+            settings.Save();
             Console.WriteLine(message);
             Popup.ShowInfoIfNoTerminal(message);
         }
@@ -158,7 +167,7 @@ namespace KeyLightSwitch
 
         // Handles --brightness, --temperature and --preset without on, off or toggle. Lights that
         // are on keep anything that wasn't asked to change.
-        static async Task SetAsync(KeyLightAir keylight, Options options, (int Brightness, int Temperature)? preset, string url)
+        static async Task SetAsync(KeyLightAir keylight, Options options, Preset preset, Settings settings, string url)
         {
             bool wasOn = keylight.lights.Any(light => light.on == 1);
             bool turnsOn = preset != null || options.Brightness != null || options.Temperature != null
@@ -175,7 +184,7 @@ namespace KeyLightSwitch
                 int brightness = options.Brightness ?? preset?.Brightness
                     ?? (options.BrightnessStep is int brightnessStep
                         ? Math.Clamp((wasOn ? light.brightness : 0) + brightnessStep, 0, 100)
-                        : wasOn ? light.brightness : Properties.Settings.Default.brightness);
+                        : wasOn ? light.brightness : settings.GetPreset(Settings.DefaultPreset).Brightness);
 
                 int temperature;
                 if ((options.Temperature ?? preset?.Temperature) is int kelvin)
@@ -191,7 +200,7 @@ namespace KeyLightSwitch
                     // Stepping back up after dimming to off keeps the colour it had
                     temperature = wasOn || options.BrightnessStep != null
                         ? light.temperature
-                        : Kelvin.ToLight(DefaultTemperature);
+                        : Kelvin.ToLight(settings.GetPreset(Settings.DefaultPreset).Temperature);
                 }
 
                 ApplyLook(light, brightness, temperature);
@@ -202,20 +211,23 @@ namespace KeyLightSwitch
             await SetLightAsync(keylight, url);
         }
 
-        static int DefaultTemperature =>
-            Kelvin.FromSettings(Properties.Settings.Default.temperature, "the settings file");
-
         static async Task RunAsync(Options options)
         {
-            client.BaseAddress = ParseAddress(options.Ip ?? Properties.Settings.Default.ip);
+            Settings settings = Settings.Load();
+            string address = options.Ip ?? settings.Ip;
+            if (string.IsNullOrWhiteSpace(address))
+            {
+                throw new InvalidOperationException(
+                    "Your light's address isn't set yet. To save it, run: KeyLightSwitch save --ip 192.168.1.50 (using your light's own address)");
+            }
+            client.BaseAddress = ParseAddress(address);
             client.DefaultRequestHeaders.Accept.Add(
                 new MediaTypeWithQualityHeaderValue("application/json"));
 
-            (int Brightness, int Temperature)? preset = null;
-            if (options.Preset != null && options.Action != LightAction.Save)
-            {
-                preset = SettingsFile.LoadPreset(options.Preset);
-            }
+            // Find the preset first, so that a mistyped name is reported without needing the light
+            Preset preset = options.Preset != null && options.Action != LightAction.Save
+                ? settings.GetPreset(options.Preset)
+                : null;
 
             var url = "elgato/lights";
 
@@ -238,13 +250,13 @@ namespace KeyLightSwitch
 
             if (options.Action == LightAction.Save)
             {
-                SaveLook(keylight, options.Preset);
+                SaveSettings(settings, keylight, options);
                 return;
             }
 
             if (options.Action == LightAction.Set)
             {
-                await SetAsync(keylight, options, preset, url);
+                await SetAsync(keylight, options, preset, settings, url);
                 return;
             }
 
@@ -262,9 +274,10 @@ namespace KeyLightSwitch
             }
             else
             {
-                // Values on the command line come first, then the preset, then the defaults
-                int brightness = options.Brightness ?? preset?.Brightness ?? Properties.Settings.Default.brightness;
-                int temperature = options.Temperature ?? preset?.Temperature ?? DefaultTemperature;
+                // Values on the command line take priority over the preset
+                preset ??= settings.GetPreset(Settings.DefaultPreset);
+                int brightness = options.Brightness ?? preset.Brightness;
+                int temperature = options.Temperature ?? preset.Temperature;
 
                 Console.WriteLine(brightness > 0 ? "Turning on..." : "Turning off...");
                 foreach (Light light in keylight.lights)

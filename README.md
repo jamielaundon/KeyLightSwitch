@@ -7,27 +7,45 @@ Each time you run it, it checks the light's current state and toggles it: off if
 
 ## Download
 
-Get the latest `KeyLightSwitch-win-x64.zip` from the [Releases page](https://github.com/jamielaundon/KeyLightSwitch/releases) and unzip it. It holds a single `KeyLightSwitch.exe`, which doesn't need .NET installed, and its settings file. Keep the two together.
+Get the latest `KeyLightSwitch-win-x64.zip` from the [Releases page](https://github.com/jamielaundon/KeyLightSwitch/releases) and unzip it. It holds a single `KeyLightSwitch.exe`, which doesn't need .NET installed.
 
 The app isn't signed, so Windows may warn you the first time you run it.
 
+## Set up
+
+Tell the app where your light is, while the light is plugged in:
+
+    KeyLightSwitch save --ip 192.168.1.50
+
+Then set the light how you like it, and save that as your default look:
+
+    KeyLightSwitch save
+
 ## Settings
 
-Edit `KeyLightSwitch.dll.config`, next to the app, before you first run it. You can also override any of these on the command line.
+Settings are kept apart from the app, so updating never overwrites them. On Windows they are in `%APPDATA%\KeyLightSwitch\settings.json`, and `KeyLightSwitch --help` shows the exact path. You can edit the file by hand:
 
-| Setting | Default | Meaning |
-|---|---|---|
-| `ip` | placeholder | Address of your light, such as `192.168.1.50`. A full URL such as `http://192.168.1.50:9123/` also works. The port is 9123 if you only give an address. |
-| `brightness` | 25 | Brightness when turned on, as a percentage |
-| `temperature` | 4000 | Colour temperature when turned on, in Kelvin, from 2900 (warm) to 7000 (cool) |
+```json
+{
+  "ip": "192.168.1.50",
+  "presets": {
+    "default": {
+      "brightness": 43,
+      "temperature": 4000
+    }
+  }
+}
+```
 
-Settings files from before version 3 hold temperature as a number from 143 to 344. These still work, and running `save` updates your default to Kelvin.
+| Setting | Meaning |
+|---|---|
+| `ip` | Address of your light, such as `192.168.1.50`. A full URL such as `http://192.168.1.50:9123/` also works. The port is 9123 if you only give an address. |
+| `brightness` | Brightness, as a percentage |
+| `temperature` | Colour temperature in Kelvin, from 2900 (warm) to 7000 (cool) |
 
-Unzipping a new version or building again can overwrite this file, so keep a copy of your settings.
+The preset called `default` is used whenever you turn the light on without choosing another. If you haven't saved one, it's 43% and 4000K.
 
-### Upgrading from the .NET Framework version
-
-The settings file used to be called `KeyLightSwitch.exe.config`. Copy your values into the new file rather than renaming the old one.
+To keep the settings with the app instead, for example on a USB stick, put a `settings.json` next to it.
 
 ## Run
 
@@ -49,20 +67,20 @@ On Windows 11 24H2 or later, no window opens when you run it from a shortcut. On
 
 | Option | Meaning |
 |---|---|
-| `on` | Turn on at the chosen brightness and temperature. If it's already on, this updates them. |
+| `on` | Turn on with your default look. If it's already on, this goes back to that look. |
 | `off` | Turn off |
 | `toggle` | Turn off if on, or on if off. This is the default if you don't use `--preset`, `--brightness` or `--temperature`. |
 | `status` | Show whether the light is on, with its brightness and temperature, without changing anything. From a shortcut, this appears in a pop-up. |
-| `save` | Save the light's current brightness and temperature as your defaults, or as a preset if used with `--preset`. The light must be on. |
+| `save` | Save the light's current brightness and temperature as the preset called `default`, or as another with `--preset`. The light must be on. With `--ip`, it saves the light's address instead. |
 | `--preset <name>` | Use a saved preset |
-| `--ip <address>` | Address of the light |
+| `--ip <address>` | Address of the light, for this run only unless used with `save` |
 | `--brightness <n>` | Set the brightness, 1 to 100, or 0 to turn off |
 | `--brightness +<n>` or `-<n>` | Make the light brighter or dimmer than it is now. It turns off when it reaches 0, and `+` turns it back on. |
 | `--temperature <n>` | Set the colour temperature in Kelvin, 2900 (warm) to 7000 (cool) |
 | `--temperature +<n>` or `-<n>` | Make the light cooler (`+`) or warmer (`-`) than it is now, in Kelvin. If it's off, it stays off. |
 | `--help` | Show the options |
 
-`--brightness`, `--temperature` and `--preset` never toggle the light, so they suit Stream Deck buttons. If the light is on, they change only what you ask for. If it's off, they turn it on, using your defaults for the rest. Steps such as `+10` can't be used with `on`, `off`, `toggle` or `--preset`.
+`--brightness`, `--temperature` and `--preset` never toggle the light, so they suit Stream Deck buttons. If the light is on, they change only what you ask for. If it's off, they turn it on, using your default preset for the rest. Steps such as `+10` can't be used with `on`, `off`, `toggle` or `--preset`.
 
 Options only apply to that run, unless you use `save`.
 
@@ -74,13 +92,7 @@ Presets are named looks. To make one, set the light how you like it, then run:
 
 Use it with `KeyLightSwitch --preset call`. Any `--brightness` or `--temperature` you add takes priority over the preset.
 
-Names can use letters, numbers, `-` and `_`. Saving to the same name again replaces the preset. To change or delete one by hand, edit the `appSettings` section that appears in the settings file:
-
-    <appSettings>
-      <add key="preset.call" value="brightness=40; temperature=4000K" />
-    </appSettings>
-
-Saving needs permission to change the settings file, so keep the app out of protected folders such as `Program Files`.
+Names can use letters, numbers, `-` and `_`. Saving to the same name again replaces the preset. To change or delete one by hand, edit the settings file.
 
 | Exit code | Meaning |
 |---|---|
@@ -96,7 +108,7 @@ You need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
     dotnet publish src -c Release -o publish
 
-This puts the app and its settings file in the `publish` folder. Built this way, it needs the .NET 10 runtime to run.
+This puts the app in the `publish` folder. Built this way, it needs the .NET 10 runtime to run.
 
 ## Releasing
 
