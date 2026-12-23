@@ -89,29 +89,33 @@ namespace KeyLightSwitch
                 Console.Error.WriteLine(e.Message);
                 Console.Error.WriteLine();
                 Console.Error.WriteLine(Options.Usage);
+                ErrorPopup.ShowIfNoTerminal(e.Message);
                 return 2;
-            }
-            catch (HttpRequestException e) when (e.StatusCode != null)
-            {
-                Console.Error.WriteLine($"The light at {client.BaseAddress} returned an error: {(int)e.StatusCode} {e.StatusCode}");
-            }
-            catch (HttpRequestException e)
-            {
-                Console.Error.WriteLine($"Could not connect to the light at {client.BaseAddress}: {e.Message}");
-            }
-            catch (TaskCanceledException)
-            {
-                Console.Error.WriteLine($"The light at {client.BaseAddress} did not respond within {RequestTimeout.TotalSeconds} seconds");
-            }
-            catch (JsonException)
-            {
-                Console.Error.WriteLine($"The device at {client.BaseAddress} sent a reply that was not understood. Is it a Key Light?");
             }
             catch (Exception e)
             {
-                Console.Error.WriteLine(e.Message);
+                string message = Describe(e);
+                Console.Error.WriteLine(message);
+                ErrorPopup.ShowIfNoTerminal(message);
+                return 1;
             }
-            return 1;
+        }
+
+        static string Describe(Exception error)
+        {
+            switch (error)
+            {
+                case HttpRequestException e when e.StatusCode != null:
+                    return $"The light at {client.BaseAddress} returned an error: {(int)e.StatusCode} {e.StatusCode}";
+                case HttpRequestException e:
+                    return $"Could not connect to the light at {client.BaseAddress}: {e.Message}";
+                case TaskCanceledException:
+                    return $"The light at {client.BaseAddress} did not respond within {RequestTimeout.TotalSeconds} seconds";
+                case JsonException:
+                    return $"The device at {client.BaseAddress} sent a reply that was not understood. Is it a Key Light?";
+                default:
+                    return error.Message;
+            }
         }
 
         static async Task RunAsync(Options options)
