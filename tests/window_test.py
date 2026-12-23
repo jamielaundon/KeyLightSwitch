@@ -87,6 +87,9 @@ def open_with_shell(target, args=None):
     assert (result or 0) > 32, f"could not open {target}: {result}"
 
 
+original_name = subprocess.run(["powershell", "-NoProfile", "-Command", f"(Get-Item '{app}').VersionInfo.OriginalFilename"],
+                               capture_output=True, text=True, check=True).stdout.strip()
+assert original_name == "KeyLightSwitch.exe", f"original filename is {original_name}"
 print("Windows", sys.getwindowsversion().build, flush=True)
 lnk = str(Path(tempfile.mkdtemp()) / "light.lnk")
 subprocess.run(["powershell", "-NoProfile", "-Command",

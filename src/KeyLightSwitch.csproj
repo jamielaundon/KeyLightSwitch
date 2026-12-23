@@ -4,13 +4,48 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <!-- Release builds take the version from the git tag instead -->
-    <Version>3.1.0</Version>
+    <Version>3.1.1</Version>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyTitle>Key Light Switch</AssemblyTitle>
     <Product>Key Light Switch</Product>
     <Description>Control Elgato Key Light Air</Description>
-    <Copyright>Copyright © Jamie Laundon 2020</Copyright>
+    <Copyright>Copyright © Jamie Laundon 2027</Copyright>
   </PropertyGroup>
+
+  <!-- .NET compiles to a .dll and then wraps it in the .exe, so Windows would show the "Original
+       filename" of the .exe as KeyLightSwitch.dll. This corrects the name in the file details. -->
+  <UsingTask TaskName="FixOriginalFilename" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Path ParameterType="System.String" Required="true" />
+      <Name ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        // Latin1 maps each byte to one character, so the file is unchanged apart from the names
+        var latin1 = Encoding.GetEncoding(28591);
+        Func<string, string> utf16 = text => latin1.GetString(Encoding.Unicode.GetBytes(text));
+        string before = latin1.GetString(File.ReadAllBytes(Path));
+        string after = before;
+        foreach (string field in new[] { "InternalName", "OriginalFilename" })
+        {
+            foreach (string padding in new[] { "\0", "\0\0" })
+            {
+                after = after.Replace(utf16(field + padding + Name + ".dll\0"), utf16(field + padding + Name + ".exe\0"));
+            }
+        }
+        if (after != before)
+        {
+            File.WriteAllBytes(Path, latin1.GetBytes(after));
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="FixOriginalFilenameInAssembly" AfterTargets="CoreCompile">
+    <FixOriginalFilename Path="@(IntermediateAssembly->'%(FullPath)')" Name="$(AssemblyName)" />
+  </Target>
 
 </Project>

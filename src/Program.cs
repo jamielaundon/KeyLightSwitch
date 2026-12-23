@@ -70,13 +70,12 @@ namespace KeyLightSwitch
         // Returns 0 on success, 1 on any failure, 2 if the command line is wrong
         static async Task<int> Main(string[] args)
         {
-            Console.WriteLine("Key Light Switch");
-
             try
             {
                 Options options = Options.Parse(args);
                 if (options.Help)
                 {
+                    PrintTitle();
                     Console.WriteLine(Options.Usage);
                     Console.WriteLine($"Settings file: {Settings.FilePath}");
                     return 0;
@@ -87,6 +86,7 @@ namespace KeyLightSwitch
             }
             catch (UsageException e)
             {
+                PrintTitle();
                 Console.Error.WriteLine(e.Message);
                 Console.Error.WriteLine();
                 Console.Error.WriteLine(Options.Usage);
@@ -95,10 +95,25 @@ namespace KeyLightSwitch
             }
             catch (Exception e)
             {
+                PrintTitle();
                 string message = Describe(e);
                 Console.Error.WriteLine(message);
                 Popup.ShowErrorIfNoTerminal(message);
                 return 1;
+            }
+        }
+
+        static bool titlePrinted;
+
+        // The first line of output, with the light's address once it's known
+        static void PrintTitle()
+        {
+            if (!titlePrinted)
+            {
+                Uri light = client.BaseAddress;
+                Console.WriteLine("Key Light Switch" + (light == null ? ""
+                    : " - " + (light.Port == DefaultPort ? light.Host : light.Authority)));
+                titlePrinted = true;
             }
         }
 
@@ -221,6 +236,7 @@ namespace KeyLightSwitch
                     "Your light's address isn't set yet. To save it, run: KeyLightSwitch save --ip 192.168.1.50 (using your light's own address)");
             }
             client.BaseAddress = ParseAddress(address);
+            PrintTitle();
             client.DefaultRequestHeaders.Accept.Add(
                 new MediaTypeWithQualityHeaderValue("application/json"));
 

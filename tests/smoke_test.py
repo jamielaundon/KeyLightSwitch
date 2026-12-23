@@ -143,6 +143,12 @@ for bad in ("save on", "save --brightness 5", "status --preset call", "on --pres
 
 check("--help", OFF, 0, None, str(config))
 
+# The first line shows the light's address, without the port if it's the usual one
+check("status", ON, 0, None, f"Key Light Switch - {address}\n")
+check("status --ip 127.0.0.1", ON, 1, None, "Key Light Switch - 127.0.0.1\n")
+check("status --ip http://127.0.0.1:9123/", ON, 1, None, "Key Light Switch - 127.0.0.1\n")
+check("dim", ON, 2, None, "Key Light Switch\n")
+
 # Saving. These change the settings file, so they come last and build on each other.
 before = config.read_text()
 check("save", OFF, 1, None)
