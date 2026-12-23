@@ -9,11 +9,12 @@
 // Running app GETs the current state, and toggles to preferred brightness and temp, or off. 
 
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 
@@ -21,84 +22,120 @@ namespace KeyLightSwitch
 {
     class Program
     {
+        const int DefaultPort = 9123;
+        static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(5);
 
-        static HttpClient client = new HttpClient();
+        static readonly HttpClient client = new HttpClient { Timeout = RequestTimeout };
 
-        static async Task<Uri> SetLightAsync(KeyLightAir light, string path)
+        static async Task SetLightAsync(KeyLightAir light, string path)
         {
-            HttpResponseMessage response = await client.PutAsJsonAsync(
-                path, light);
+            // StringContent sends a Content-Length. PutAsJsonAsync would send a chunked
+            // body, which the light's small embedded web server may not accept.
+            using var content = new StringContent(
+                JsonSerializer.Serialize(light), Encoding.UTF8, "application/json");
+            using HttpResponseMessage response = await client.PutAsync(path, content);
             response.EnsureSuccessStatusCode();
-
-            return response.Headers.Location;
         }
 
         static async Task<KeyLightAir> GetLightAsync(string path)
         {
-            KeyLightAir light = null;
-            HttpResponseMessage response = await client.GetAsync(path);
-            if (response.IsSuccessStatusCode)
-            {
-                light = await response.Content.ReadAsAsync<KeyLightAir>();
-            }
-            return light;
+            using HttpResponseMessage response = await client.GetAsync(path);
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadFromJsonAsync<KeyLightAir>();
         }
 
-        static void Main(string[] args)
+        // Accepts a full URL (http://192.168.1.50:9123/) or just an address,
+        // with or without a port (192.168.1.50). A bare address uses port 9123.
+        static Uri ParseAddress(string setting)
+        {
+            string address = (setting ?? "").Trim().TrimEnd('/');
+            bool isBare = !address.Contains("://");
+
+            if (!Uri.TryCreate((isBare ? "http://" + address : address) + "/", UriKind.Absolute, out Uri uri)
+                || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+                || uri.Host.Length == 0)
+            {
+                throw new FormatException(
+                    $"The \"ip\" setting \"{setting}\" is not a valid address. Use something like 192.168.1.50 or http://192.168.1.50:{DefaultPort}/");
+            }
+
+            if (isBare && uri.IsDefaultPort && !address.EndsWith(":80"))
+            {
+                uri = new UriBuilder(uri) { Port = DefaultPort }.Uri;
+            }
+            return uri;
+        }
+
+        // Returns 0 on success, 1 on any failure
+        static async Task<int> Main(string[] args)
         {
             Console.WriteLine("Key Light Switch");
-            RunAsync().GetAwaiter().GetResult();
 
+            try
+            {
+                await RunAsync();
+                return 0;
+            }
+            catch (HttpRequestException e) when (e.StatusCode != null)
+            {
+                Console.Error.WriteLine($"The light at {client.BaseAddress} returned an error: {(int)e.StatusCode} {e.StatusCode}");
+            }
+            catch (HttpRequestException e)
+            {
+                Console.Error.WriteLine($"Could not connect to the light at {client.BaseAddress}: {e.Message}");
+            }
+            catch (TaskCanceledException)
+            {
+                Console.Error.WriteLine($"The light at {client.BaseAddress} did not respond within {RequestTimeout.TotalSeconds} seconds");
+            }
+            catch (JsonException)
+            {
+                Console.Error.WriteLine($"The device at {client.BaseAddress} sent a reply that was not understood. Is it a Key Light?");
+            }
+            catch (Exception e)
+            {
+                Console.Error.WriteLine(e.Message);
+            }
+            return 1;
         }
 
         static async Task RunAsync()
         {
-                       
-            client.BaseAddress = new Uri(Properties.Settings.Default["ip"].ToString());
-            client.DefaultRequestHeaders.Accept.Clear();
+            client.BaseAddress = ParseAddress(Properties.Settings.Default.ip);
             client.DefaultRequestHeaders.Accept.Add(
                 new MediaTypeWithQualityHeaderValue("application/json"));
 
-            try
+            var url = "elgato/lights";
+
+            // Get the current light status
+            KeyLightAir keylight = await GetLightAsync(url);
+
+            if (keylight?.lights == null || keylight.lights.Count == 0)
             {
-                var url = "elgato/lights";
-                KeyLightAir keylight = new KeyLightAir();
-
-                // Get the current light status
-                keylight = await GetLightAsync(url);
-
-                //Turn off if already on
-                if (keylight.lights[0].on == 1)
-                {
-                    Console.WriteLine("Turning off...");
-                    keylight.lights[0].on = 0;
-                }
-                else
-                {
-                    // Create a new light
-                  
-                    Console.WriteLine("Turning on...");
-                    Light light = new Light
-                    {
-                        brightness = Convert.ToInt32(Properties.Settings.Default["brightness"]),
-                        temperature = Convert.ToInt32(Properties.Settings.Default["temperature"]),
-                        on = 1
-                    };
-
-                    keylight = new KeyLightAir();
-                    keylight.lights = new List<Light>();
-                    keylight.lights.Add(light);
-                    keylight.numberOfLights = keylight.lights.Count();
-                }
-
-                var result = await SetLightAsync(keylight,url);
-                
-            }
-            catch (Exception e)
-            {
-                Console.WriteLine(e.Message);
+                throw new InvalidOperationException($"The device at {client.BaseAddress} did not report any lights");
             }
 
+            // Turn everything off if any light is on, otherwise turn everything on
+            if (keylight.lights.Any(light => light.on == 1))
+            {
+                Console.WriteLine("Turning off...");
+                foreach (Light light in keylight.lights)
+                {
+                    light.on = 0;
+                }
+            }
+            else
+            {
+                Console.WriteLine("Turning on...");
+                foreach (Light light in keylight.lights)
+                {
+                    light.on = 1;
+                    light.brightness = Properties.Settings.Default.brightness;
+                    light.temperature = Properties.Settings.Default.temperature;
+                }
+            }
+
+            await SetLightAsync(keylight, url);
         }
     }
 }
