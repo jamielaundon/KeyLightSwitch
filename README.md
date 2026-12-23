@@ -1,4 +1,4 @@
-# KeyLightSwitch
+# <img src="src/app.svg" width="40" alt=""> KeyLightSwitch
 ## Simple .NET App to turn on Elgato Key Light Air
 
 Elgato Key Light Airs are great, but hard to control if you have multiple VLANs that don't support mDNS. This app talks to the light directly by IP address.
@@ -38,6 +38,8 @@ Run `KeyLightSwitch.exe` on its own to toggle the light, or add options, for exa
     KeyLightSwitch on --brightness 60 --temperature 200
     KeyLightSwitch toggle --ip 192.168.1.51
 
+On Windows 11 24H2 or later, no window opens when you run it from a shortcut. On older versions of Windows, a console window appears briefly.
+
 | Option | Meaning |
 |---|---|
 | `on` | Turn on at the chosen brightness and temperature. If it's already on, this updates them. |
@@ -56,7 +58,7 @@ Options you leave out come from the settings file. They only apply to that run a
 | 1 | It couldn't control the light |
 | 2 | The command line was wrong |
 
-The reason for any failure is written to the error output. The app gives up if the light doesn't answer a request within 5 seconds.
+The reason for any failure is written to the error output. If you ran the app from a shortcut, it appears in a pop-up instead. The app gives up if the light doesn't answer a request within 5 seconds.
 
 ## Build it yourself
 
@@ -71,7 +73,7 @@ This puts the app and its settings file in the `publish` folder. Built this way,
 GitHub Actions builds and tests every push. To publish a release from the GitHub website:
 
  1. Open [Draft a new release](https://github.com/jamielaundon/KeyLightSwitch/releases/new)
- 2. Under the tag menu, type a new version such as `v2.0.0` and choose to create it on publish
+ 2. Under the tag menu, type a new version such as `v2.1.0` and choose to create it on publish
  3. Click **Publish release**
 
 The zip is added to the release a few minutes later, once the build and tests pass. The tag must start with `v`, and it sets the app's version number.

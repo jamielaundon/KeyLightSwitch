@@ -31,6 +31,9 @@ jobs:
       - name: Test against a mock light
         run: python tests/smoke_test.py publish/KeyLightSwitch.exe
 
+      - name: Test running from a shortcut
+        run: python tests/window_test.py publish/KeyLightSwitch.exe
+
       - uses: actions/upload-artifact@v6
         with:
           name: KeyLightSwitch-win-x64
