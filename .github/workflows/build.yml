@@ -28,6 +28,12 @@ jobs:
           dotnet publish src -c Release -r win-x64 --self-contained -o publish \
             -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none "${version[@]}"
 
+      - name: Check that the licences are included
+        run: |
+          for file in LICENSE THIRD-PARTY-NOTICES.txt DOTNET-LICENSE.txt DOTNET-THIRD-PARTY-NOTICES.txt; do
+            test -s "publish/$file" || { echo "::error::$file is missing"; exit 1; }
+          done
+
       - name: Test against a mock light
         run: python tests/smoke_test.py publish/KeyLightSwitch.exe
 

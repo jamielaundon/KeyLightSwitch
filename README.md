@@ -7,7 +7,7 @@ Each time you run it, it checks the light's current state and toggles it: off if
 
 ## Download
 
-Get the latest `KeyLightSwitch-win-x64.zip` from the [Releases page](https://github.com/jamielaundon/KeyLightSwitch/releases) and unzip it. It holds a single `KeyLightSwitch.exe`, which doesn't need .NET installed.
+Get the latest `KeyLightSwitch-win-x64.zip` from the [Releases page](https://github.com/jamielaundon/KeyLightSwitch/releases) and unzip it. The program is a single file, `KeyLightSwitch.exe`, which doesn't need .NET installed. The other files are licences.
 
 The app isn't signed, so Windows may warn you the first time you run it.
 
@@ -130,4 +130,4 @@ Pushing a version tag with git does the same thing, and creates the release for 
 
 ## Licence
 
-[MIT](LICENSE)
+[MIT](LICENSE). The download also contains other software, listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) with its licences.
