@@ -112,7 +112,7 @@ This puts the app in the `publish` folder. Built this way, it needs the .NET 10 
 
 ## Releasing
 
-GitHub Actions builds and tests every push. To publish a release from the GitHub website:
+GitHub Actions builds and tests every push. Before a release, add the new version to the [version history](#version-history) and merge it. Then, to publish from the GitHub website:
 
  1. Open [Draft a new release](https://github.com/jamielaundon/KeyLightSwitch/releases/new)
  2. Under the tag menu, type a new version such as `v2.1.0` and choose to create it on publish
@@ -127,6 +127,51 @@ Pushing a version tag with git does the same thing, and creates the release for 
  - Controls Elgato Key Light Air API at `http://ip.of.light:9123/elgato/lights`
  - JSON looks like: `{"numberOfLights":1,"lights":[{"on":1,"brightness":5,"temperature":251}]}`
  - GETs the current state, then PUTs the new one
+
+## Version history
+
+### 3.3.0 (26 December 2026)
+
+ - The download now includes the licences of the third-party software it contains
+
+### 3.2.0 (23 December 2026)
+
+ - The output now starts with the light's address
+ - Corrected the file name and copyright year in the program's file details
+
+### 3.1.0 (23 December 2026)
+
+ - Settings moved to `settings.json` in your user profile, so updating no longer overwrites them. Settings from earlier versions aren't imported.
+ - Added `save --ip` to save the light's address
+ - Your normal look is now the preset called `default`. Until you save one, it's 43% and 4000K.
+
+### 3.0.0 (23 December 2026)
+
+ - `--brightness`, `--temperature` and `--preset` no longer toggle the light
+ - Temperature is always in Kelvin, from 2900 to 7000
+ - Brightness steps can go down to 0, which turns the light off. A step up turns it back on.
+
+### 2.2.0 (23 December 2026)
+
+ - Added `save` and `--preset`, to save the light's current look and use it again
+
+### 2.1.0 (23 December 2026)
+
+ - Added `status`
+ - Added brightness and temperature steps, such as `--brightness +10`
+ - Added an icon
+ - Running from a shortcut no longer opens a console window on Windows 11 24H2 or later, and errors appear in a pop-up
+
+### 2.0.0 (23 December 2026)
+
+ - Moved from .NET Framework to .NET 10. The app no longer needs .NET installed.
+ - Added `on`, `off` and `toggle`, with `--ip`, `--brightness` and `--temperature`
+ - All the lights that a device reports are controlled, not only the first
+ - Errors are clearer, and the app gives up after 5 seconds if the light doesn't answer
+
+### Original version (September 2020)
+
+ - Turned the light on or off, using a settings file
 
 ## Licence
 
